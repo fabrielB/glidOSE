@@ -44,7 +44,7 @@ plt.show()
 
 #%%
 project.delete_transform_with_outputs('spectro_1h')
-project.run(transform=transform_1h_spectro)
+project_test.run(transform=transform_1h_spectro)
 #%%
 # Welch 1 min HANN window and 0 overlap.
 fs = 500 # Hz
