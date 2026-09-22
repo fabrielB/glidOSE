@@ -1,0 +1,15 @@
+	2026-09-22 09:32:52,958 - project.audio_test - INFO
+Copying files to the project folder.
+
+	2026-09-22 09:33:39,052 - project.audio_test - INFO
+Building the project...
+
+	2026-09-22 09:33:39,052 - project.audio_test - INFO
+Analyzing original audio files...
+
+	2026-09-22 09:33:39,067 - project.audio_test - INFO
+Organizing project folder...
+
+	2026-09-22 09:33:39,080 - project.audio_test - INFO
+Build done!
+
