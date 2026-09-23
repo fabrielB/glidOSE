@@ -12,18 +12,24 @@ from osekit.public.project import Project
 
 import matplotlib.pyplot as plt
 import numpy as np
+import matplotlib as mpl
+mpl.use("TkAgg")
 
 setup_logging()
-project_folder_test = Path(r".\audio_test")
+project_folder = Path(r".\audio_sensi_adc")
+project_folder2 = Path(r".\audio_end_to_end_db")
 
-project_test = Project.from_json((project_folder_test / "project.json"))
+project_test_sensi = Project.from_json((project_folder / "project.json"))
+project_test_end2end_db = Project.from_json((project_folder2 / "project.json"))
+
 #%%
 fs = 500 # Hz
 win_size = 512
 nfft = 1024
 ovlp = 0.9
 hop = int((1-ovlp)*win_size)
-# vlim = (-180,0)
+vlim = (42,169)
+
 transform_1h_spectro = Transform(
     output_type=OutputType.SPECTROGRAM,
     begin=Timestamp("2026-02-10 21:50:00"),
@@ -32,15 +38,28 @@ transform_1h_spectro = Transform(
     overlap=0,
     sample_rate=fs,
     normalization=Normalization.DC_REJECT,
+    v_lim=vlim,
     fft=ShortTimeFFT(win=hamming(win_size), mfft=nfft, hop=hop, fs=fs),
     name="spectro_1h",
 )
-sd_spectro = (project_test.prepare_spectro(transform=transform_1h_spectro))
 
-# tracé du spectrogram
-sd_spectro.data[1].plot()
+sd_spectro_sensi = (project_test_sensi.prepare_spectro(transform=transform_1h_spectro))
+sd_spectro_end_to_end_db = (project_test_end2end_db.prepare_spectro(transform=transform_1h_spectro))
 
+# # tracé des deux spectrogrammes
+# fig, ax = plt.subplots(1,2)
+# sd_spectro_sensi.data[1].plot(ax=ax[0])
+# sd_spectro_end_to_end_db.data[1].plot(ax=ax[1])
+# fig.colorbar(ax[0].images[-1], ax=ax[0])
+# fig.colorbar(ax[1].images[-1], ax=ax[1])
+# plt.show()
+
+# tracé d'un seul spectrogramme
+fig, ax = plt.subplots()
+sd_spectro_end_to_end_db.data[1].plot(ax=ax)
+fig.colorbar(ax.images[-1], ax=ax)
 plt.show()
+
 
 #%%
 project.delete_transform_with_outputs('spectro_1h')

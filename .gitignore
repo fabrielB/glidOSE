@@ -9,7 +9,8 @@ wheels/
 # Virtual environments
 .venv
 
-# DATA
+# PyCharm stuff
+.idea/# DATA
 
 audio/
 audio_test/
