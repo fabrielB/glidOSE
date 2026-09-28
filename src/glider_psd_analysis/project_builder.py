@@ -15,7 +15,7 @@ P_REF = 1e-6 # reference 1uPa en Pa
 ### Build project with sensitivity and peak voltage
 
 sensi_V_Pa = s_REF * 10 ** (sensi_db / 20)
-adc = 2.5  # tension de l'ADC en V (prise comme coeff de pleine echelle)
+adc = 2.5 # tension de l'ADC en V (prise comme coeff de pleine echelle)
 
 project_folder = Path(r".\audio_sensi_adc")
 project_test_sensi = Project(
