@@ -34,7 +34,7 @@ nav26 = pd.read_csv(input_dir26 / "nav26.csv",
                  parse_dates=['Timestamp'])
 
 ## select quiet parts of the nav (rejects states like : GPS activated, transmitting, surfacing, inflecting up/down)
-def get_quiet_intervals(nav) :
+def get_noisy_intervals(nav) :
     """ Extract the begining and end timestamps of Going up/down intervals, considered as "quiet"
     Parameters
     nav : pd.DataFrame
@@ -50,17 +50,16 @@ def get_quiet_intervals(nav) :
     # compare 2 consecutive index to detect state shifts
     shift_mask = (quiet_nav['NavState'] != quiet_nav['NavState'].shift())
     quiet_nav['episode_id'] = shift_mask.cumsum()
-    first_pos = quiet_nav.groupby('episode_id').first()[['Timestamp']].rename(columns={'Timestamp':'Beginning timestamp'})
-    last_pos = quiet_nav.groupby('episode_id').last()[['Timestamp','NavState']].rename(columns={'Timestamp':'End timestamp'})
-    quiet_intervals = (
-        pd.concat([first_pos, last_pos], axis=1)
-        .sort_index()
-        .reset_index()
-        .set_index('episode_id')
-    )
-    return quiet_intervals
+    first_pos_noisy = quiet_nav.groupby('episode_id').last()[['Timestamp']].rename(columns={'Timestamp':'Beginning timestamps'})
+    last_pos_noisy = quiet_nav.groupby('episode_id').first()[['Timestamp']].rename(columns={'Timestamp':'End timestamps'})
 
-quiet_nav_intervals26 = get_quiet_intervals(nav26)
+    noisy_intervals = (
+        pd.concat([first_pos_noisy.iloc[:-1].reset_index(),last_pos_noisy.iloc[1:].reset_index(drop=True)], axis=1)
+        .sort_index()
+    )
+    return noisy_intervals
+
+noisy_intervals26 = get_noisy_intervals(nav26)
 # noisy_nav26 = nav26.copy()
 # noisy_nav26 = noisy_nav26[(noisy_nav26['NavState'] == 'GPS activated')
 #                           | (noisy_nav26['NavState'] == 'Transmitting')
@@ -84,5 +83,5 @@ audio_data = AudioData.from_files(afs,
 
 start = pd.Timestamp("2026-02-10 22:20:00", tz="UTC")
 end = pd.Timestamp("2026-02-10 22:40:00", tz="UTC")
-quiet = quiet_nav_intervals26.copy()
-quiet = quiet[(quiet['Beginning timestamp'] >= start) & (quiet['End timestamp'] <= end)]
+noisy = noisy_intervals26.copy()
+noisy = noisy[(noisy['Beginning timestamps'] >= start) & (noisy['End timestamps'] <= end)]
