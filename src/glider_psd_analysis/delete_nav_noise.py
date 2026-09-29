@@ -86,6 +86,3 @@ start = pd.Timestamp("2026-02-10 22:20:00", tz="UTC")
 end = pd.Timestamp("2026-02-10 22:40:00", tz="UTC")
 quiet = quiet_nav_intervals26.copy()
 quiet = quiet[(quiet['Beginning timestamp'] >= start) & (quiet['End timestamp'] <= end)]
-
-for idx in quiet.index:
-    print(idx)
