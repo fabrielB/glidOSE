@@ -4,10 +4,13 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from osekit import setup_logging
-from osekit.public.transform import OutputType, Transform
 from osekit.public.project import Project
-from osekit.core.audio_data import AudioData,AudioFile
-from osekit.utils.audio import Normalization
+from osekit.core.spectro_data import SpectroData
+from osekit.core.audio_data import AudioData
+from osekit.core.audio_file import AudioFile
+from osekit.core.audio_item import AudioItem
+from osekit.core.event import Event
+from osekit.core.instrument import Instrument
 
 import soundfile as sf
 from scipy.signal import ShortTimeFFT, resample, welch
@@ -70,18 +73,103 @@ noisy_intervals26 = get_noisy_intervals(nav26)
 # comment : another option is to consider all data above a certain depth (eg 100m) as noisy and select Inflecting up timestamps
 
 #%% Extraction et modification de l'audio
-import datetime as dt
+
+sensi_db = -174.7 # dB
+adc = 2.5  # tension de l'ADC en V (prise comme coeff de pleine echelle)
+end_to_end_db = 20 * np.log10(adc) - sensi_db
+fs = 500
+
 folder = Path(r'.\audio_end_to_end_db\data\audio\original')
-afs = [AudioFile(f, strptime_format="%y%m%d_%H%M%S")
+afs = [AudioFile(f, strptime_format="%y%m%d_%H%M%S", timezone='UTC')
     for f in folder.glob("*.wav")
     ]
-
-audio_data = AudioData.from_files(afs,
-                             begin=pd.Timestamp("2026-02-10 22:20:00"),
-                             end=pd.Timestamp("2026-02-10 22:40:00")
+start = pd.Timestamp("2026-02-10 22:20:00",tz="UTC")
+end = pd.Timestamp("2026-02-10 22:40:00", tz="UTC")
+ad = AudioData.from_files(afs,
+                            begin=start,
+                            end=end,
+                            instrument=Instrument(end_to_end_db=end_to_end_db),
+                            sample_rate=fs,
                              )
 
-start = pd.Timestamp("2026-02-10 22:20:00", tz="UTC")
-end = pd.Timestamp("2026-02-10 22:40:00", tz="UTC")
 noisy = noisy_intervals26.copy()
 noisy = noisy[(noisy['Beginning timestamps'] >= start) & (noisy['End timestamps'] <= end)]
+
+exclusion_set = [ Event(
+    begin=noisy.iloc[i,-2] ,
+    end=noisy.iloc[i,-1] ) for i in range(noisy.shape[0])
+]
+
+# We'll create a new items list that includes the exclusion (which is just an Item linked to no file)
+items = []
+
+# Audio before exclusion
+if ad.begin < exclusion_set[0].begin:
+    items.extend(
+        AudioData.items_from_files(
+            files=ad.files,
+            begin=ad.begin,
+            end=exclusion_set[0].begin,
+        )
+    )
+
+# Exclusion : using max/min in case of overflowing exclusion beyond audiodata boundaries
+for i in range(len(exclusion_set)):
+    if i > 0 and exclusion_set[i-1].end > exclusion_set[i].begin:
+        raise ValueError('Exclusion intervals should not overlap')
+    items.append(
+        AudioItem(
+            file=None,
+            begin=max(ad.begin, exclusion_set[i].begin),
+            end=min(ad.end, exclusion_set[i].end),
+        ),
+    )
+    if i != len(exclusion_set) - 1:
+        items.extend(
+            AudioData.items_from_files(
+                files=ad.files,
+                begin=exclusion_set[i].end,
+                end=exclusion_set[i+1].begin,
+            ),
+        )
+
+
+# Audio after exclusion
+if ad.end > exclusion_set[-1].end:
+    items.extend(
+        AudioData.items_from_files(
+            files=ad.files,
+            begin=exclusion_set[-1].end,
+            end=ad.end,
+        )
+    )
+
+# Replace the AudioData items with the updated items:
+print(ad.items)
+ad.items = items
+
+# Check that all values with indexes [60 000,90 0000[ are set to 0 (cause we excluded between [2min,3min[ with a sr of 500 Hz:
+# assert sum(1 for v in ad.get_value() if v == 0) == 30000
+# assert all(i == 0 for i in ad.get_value()[60_000:90_000])
+
+# Get and plot the corresponding audiodata after exclusion
+
+win_size = 512
+nfft = 1024
+ovlp = 0.9
+fs = 500
+hop = int((1 - ovlp) * win_size)
+
+SFT = ShortTimeFFT(
+    win=hamming(win_size),
+    mfft=nfft,
+    hop=hop,
+    fs=fs,
+    scale_to="psd"
+)
+
+sd = SpectroData.from_audio_data(ad,
+                                 fft = SFT,
+                                 )
+sd.plot()
+plt.show()
