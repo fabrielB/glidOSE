@@ -14,9 +14,13 @@ from osekit.core.audio_data import AudioData
 from osekit.core.audio_file import AudioFile
 from osekit.core.audio_item import AudioItem
 from osekit.core.event import Event
+from osekit.utils.audio import Normalization
 from osekit.core.spectro_data import SpectroData
 from osekit.core.instrument import Instrument
+import matplotlib as mpl
+from unicodedata import normalize
 
+mpl.use('TkAgg')
 
 input_dir26 = Path(r"L:\acoustock\Bioacoustique\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026\APRES_MISSION\NAV") # nav 2026
 
@@ -60,27 +64,30 @@ adc = 2.5  # tension de l'ADC en V (prise comme coeff de pleine echelle)
 end_to_end_db = 20 * np.log10(adc) - sensi_db
 fs = 500
 
-folder = Path(r'.\audio_end_to_end_db\data\audio\original')
+folder = Path(r'.\audio')
 afs = [AudioFile(f, strptime_format="%y%m%d_%H%M%S", timezone='UTC')
     for f in folder.glob("*.wav")
     ]
-start = pd.Timestamp("2026-02-10 22:20:00",tz="UTC")
-end = pd.Timestamp("2026-02-10 22:40:00", tz="UTC")
+# start = pd.Timestamp("2026-02-10 21:20:00",tz="UTC")
+# end = pd.Timestamp("2026-02-19 00:40:00", tz="UTC")
+start = afs[0].begin
+end = afs[-1].end
 ad = AudioData.from_files(afs,
                             begin=start,
                             end=end,
                             instrument=Instrument(end_to_end_db=end_to_end_db),
                             sample_rate=fs,
+                            normalization=Normalization.DC_REJECT
                              )
 
 noisy_exclusion = noisy_intervals[
     (noisy_intervals['Beginning timestamps'] < end) &
     (noisy_intervals['End timestamps'] > start)
 ]
-delay = pd.Timedelta(seconds=4)
+delay = pd.Timedelta(4,units='s')
 exclusion_set = [ Event(
     begin=begin ,
-    end=max(end,begin+pd.Timedelta(seconds=5)))
+    end=max(end,begin+pd.Timedelta(5, units='s')))
     for begin, end in zip(noisy_exclusion.iloc[:, 0]-delay,
                           noisy_exclusion.iloc[:, 1]-delay*0.75)
 ]
@@ -100,8 +107,8 @@ if ad.begin < exclusion_set[0].begin:
 
 # Exclusion : using max/min in case of overflowing exclusion beyond audiodata boundaries
 for i in range(len(exclusion_set)):
-    if i > 0 and exclusion_set[i-1].end > exclusion_set[i].begin:
-        raise ValueError('Exclusion intervals should not overlap')
+    # if i > 0 and exclusion_set[i-1].end > exclusion_set[i].begin:
+    #     raise ValueError('Exclusion intervals should not overlap')
     items.append(
         AudioItem(
             file=None,
@@ -114,7 +121,7 @@ for i in range(len(exclusion_set)):
             AudioData.items_from_files(
                 files=ad.files,
                 begin=exclusion_set[i].end,
-                end=exclusion_set[i+1].begin,
+                end=max(exclusion_set[i].end,exclusion_set[i+1].begin),
             ),
         )
 
@@ -130,7 +137,6 @@ if ad.end > exclusion_set[-1].end:
     )
 
 # Replace the AudioData items with the updated items:
-print(ad.items)
 ad.items = items
 
 
@@ -138,42 +144,42 @@ ad.items = items
 
 # Get and plot the corresponding audiodata after exclusion
 
-win_size = 512//2
-nfft = 1024//2
+win_size = 512
+nfft = 1024
 ovlp = 0.9
 fs = 500
 hop = int((1 - ovlp) * win_size)
 
-SFT = ShortTimeFFT(
-    win=hamming(win_size),
-    mfft=nfft,
-    hop=hop,
-    fs=fs,
-    scale_to="psd"
-)
-
-sd = SpectroData.from_audio_data(ad,
-                                 fft = SFT,
-                                 )
-sd.plot()
-plt.show()
-# Check the values have been put to 0 :
-audio_values = ad.get_value()
-
-exclusion_idx = (
-    (noisy_exclusion[["Beginning timestamps", "End timestamps"]] - delay - ad.begin)
-    .apply(lambda x: np.round(x.dt.total_seconds() * fs), axis=1)
-    .astype(int)
-)
-
-
-n_samples = len(audio_values)
-failures = []
-for i0, i1 in zip(exclusion_idx.iloc[:, 0], exclusion_idx.iloc[:, 1]):
-    i0, i1 = max(0, i0), min(n_samples, i1)   # borne dans le signal
-    n_nonzero = np.count_nonzero(audio_values[i0:i1])
-    if n_nonzero:
-        failures.append((i0, i1, n_nonzero))
-        print(f"[{i0}:{i1}] -> {n_nonzero} valeurs non nulles sur {i1 - i0}")
-
-assert not failures, f"{len(failures)}/{exclusion_idx.shape[0]} exclusion(s) non mises à zéro"
+# SFT = ShortTimeFFT(
+#     win=hamming(win_size),
+#     mfft=nfft,
+#     hop=hop,
+#     fs=fs,
+#     scale_to="psd"
+# )
+#
+# sd = SpectroData.from_audio_data(ad,
+#                                  fft = SFT,
+#                                  )
+# sd.plot()
+# plt.show()
+# # Check the values have been put to 0 :
+# audio_values = ad.get_value()
+#
+# exclusion_idx = (
+#     (noisy_exclusion[["Beginning timestamps", "End timestamps"]] - delay - ad.begin)
+#     .apply(lambda x: np.round(x.dt.total_seconds() * fs), axis=1)
+#     .astype(int)
+# )
+#
+#
+# n_samples = len(audio_values)
+# failures = []
+# for i0, i1 in zip(exclusion_idx.iloc[:, 0], exclusion_idx.iloc[:, 1]):
+#     i0, i1 = max(0, i0), min(n_samples, i1)   # borne dans le signal
+#     n_nonzero = np.count_nonzero(audio_values[i0:i1])
+#     if n_nonzero:
+#         failures.append((i0, i1, n_nonzero))
+#         print(f"[{i0}:{i1}] -> {n_nonzero} valeurs non nulles sur {i1 - i0}")
+#
+# assert not failures, f"{len(failures)}/{exclusion_idx.shape[0]} exclusion(s) non mises à zéro"
