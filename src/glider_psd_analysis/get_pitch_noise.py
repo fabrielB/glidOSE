@@ -2,6 +2,7 @@
 from pathlib import Path
 
 import pandas as pd
+from numpy.ma.core import masked
 from pandas import Timedelta
 
 from scipy.signal.windows import hamming
@@ -14,8 +15,13 @@ from osekit.core.audio_data import AudioData
 from osekit.core.audio_file import AudioFile
 from osekit.core.audio_item import AudioItem
 from osekit.core.event import Event
+from osekit.public.project import Project
+from osekit import setup_logging
+from osekit.public.transform import Transform, OutputType
 from osekit.utils.audio import Normalization
 from osekit.core.spectro_data import SpectroData
+from osekit.core.spectro_dataset import SpectroDataset
+
 from osekit.core.instrument import Instrument
 import matplotlib as mpl
 from unicodedata import normalize
@@ -62,87 +68,34 @@ assert (noisy_intervals["Beginning timestamps"] == noisy_intervals["End timestam
 sensi_db = -174.7 # dB
 adc = 2.5  # tension de l'ADC en V (prise comme coeff de pleine echelle)
 end_to_end_db = 20 * np.log10(adc) - sensi_db
-fs = 500
+
+setup_logging()
 
 folder = Path(r'.\audio')
-afs = [AudioFile(f, strptime_format="%y%m%d_%H%M%S", timezone='UTC')
-    for f in folder.glob("*.wav")
-    ]
-# start = pd.Timestamp("2026-02-10 21:20:00",tz="UTC")
-# end = pd.Timestamp("2026-02-19 00:40:00", tz="UTC")
-start = afs[0].begin
-end = afs[-1].end
-ad = AudioData.from_files(afs,
-                            begin=start,
-                            end=end,
-                            instrument=Instrument(end_to_end_db=end_to_end_db),
-                            sample_rate=fs,
-                            normalization=Normalization.DC_REJECT
-                             )
-
-noisy_exclusion = noisy_intervals[
-    (noisy_intervals['Beginning timestamps'] < end) &
-    (noisy_intervals['End timestamps'] > start)
-]
-delay = pd.Timedelta(4,units='s')
-exclusion_set = [ Event(
-    begin=begin ,
-    end=max(end,begin+pd.Timedelta(5, units='s')))
-    for begin, end in zip(noisy_exclusion.iloc[:, 0]-delay,
-                          noisy_exclusion.iloc[:, 1]-delay*0.75)
-]
-
-# We'll create a new items list that includes the exclusion (which is just an Item linked to no file)
-items = []
-
-# Audio before exclusion
-if ad.begin < exclusion_set[0].begin:
-    items.extend(
-        AudioData.items_from_files(
-            files=ad.files,
-            begin=ad.begin,
-            end=exclusion_set[0].begin,
-        )
+if (json:=folder/'project.json').exists():
+    project = Project.from_json(json)
+else:
+    project = Project(
+        folder=folder,
+        strptime_format="%y%m%d_%H%M%S",
+        timezone="UTC",
+        instrument=Instrument(end_to_end_db=end_to_end_db),
     )
 
-# Exclusion : using max/min in case of overflowing exclusion beyond audiodata boundaries
-for i in range(len(exclusion_set)):
-    # if i > 0 and exclusion_set[i-1].end > exclusion_set[i].begin:
-    #     raise ValueError('Exclusion intervals should not overlap')
-    items.append(
-        AudioItem(
-            file=None,
-            begin=max(ad.begin, exclusion_set[i].begin),
-            end=min(ad.end, exclusion_set[i].end),
-        ),
-    )
-    if i != len(exclusion_set) - 1:
-        items.extend(
-            AudioData.items_from_files(
-                files=ad.files,
-                begin=exclusion_set[i].end,
-                end=max(exclusion_set[i].end,exclusion_set[i+1].begin),
-            ),
-        )
+    project.build()
+#%%
+fs = 500
 
+reshape_audio = Transform(
+    output_type = OutputType.AUDIO,
+    begin=start_campaign,
+    data_duration=pd.Timedelta(10, unit='min'), # Duration of the new audio files
+    sample_rate=fs, # Sample rate of the new audio files
+    name="10min_reshape",
+)
 
-# Audio after exclusion
-if ad.end > exclusion_set[-1].end:
-    items.extend(
-        AudioData.items_from_files(
-            files=ad.files,
-            begin=exclusion_set[-1].end,
-            end=ad.end,
-        )
-    )
-
-# Replace the AudioData items with the updated items:
-ad.items = items
-
-
-# assert sum(1 for v in ad.get_value() if v == 0) == 30000
-
-# Get and plot the corresponding audiodata after exclusion
+project.run(transform=reshape_audio)
+#%%%%%
 
 win_size = 512
 nfft = 1024
@@ -150,19 +103,110 @@ ovlp = 0.9
 fs = 500
 hop = int((1 - ovlp) * win_size)
 
-# SFT = ShortTimeFFT(
-#     win=hamming(win_size),
-#     mfft=nfft,
-#     hop=hop,
-#     fs=fs,
-#     scale_to="psd"
-# )
-#
-# sd = SpectroData.from_audio_data(ad,
-#                                  fft = SFT,
-#                                  )
-# sd.plot()
-# plt.show()
+# STFT computation
+SFT = ShortTimeFFT(
+    win=hamming(win_size),
+    mfft=nfft,
+    hop=hop,
+    fs=fs,
+    scale_to="psd"
+)
+ads = project.get_output("10min_reshape")
+sds = SpectroDataset.from_audio_dataset(audio_dataset=ads,
+                                            fft=SFT,
+                                            )
+
+first, last = 423,432
+figures = []
+for sd in (sds.data[first:last]):
+    fig, axs = plt.subplots(2,1)
+    figures.append(fig)
+    sd.plot(ax=axs[0])
+
+# décallage pour prendre en compte le temps de réaction du detecteur de bruit.
+delay = pd.Timedelta(4, unit='s')
+noisy_intervals['Beginning timestamps'] -= delay
+noisy_intervals['End timestamps'] -= delay * .75
+
+mask = noisy_intervals['End timestamps'] - noisy_intervals['Beginning timestamps'] < pd.Timedelta(5, unit='s')
+noisy_intervals.loc[mask,"End timestamps"] = noisy_intervals.loc[mask,"Beginning timestamps"] + pd.Timedelta(5, unit='s')
+
+for ad in project.get_output("10min_reshape").data:
+    if not type(ad) == AudioData:
+        print('Error')
+        continue
+    noisy_exclusion = noisy_intervals[
+        (noisy_intervals['Beginning timestamps'] < ad.end) &
+        (noisy_intervals['End timestamps'] > ad.begin)
+    ]
+
+    #Fusion et bornage des evenements à exclure dans une liste d'Events)
+    exclusion_set = [ Event(
+        begin=max(begin,ad.begin),
+        end=min(ad.end,end))
+        for begin, end in zip(noisy_exclusion.iloc[:, 0],
+                              noisy_exclusion.iloc[:, 1])
+    ]
+    Event.remove_overlaps(exclusion_set) # fusion
+
+    # Test noisy non vide
+    if exclusion_set==[]:
+        continue
+
+    # We'll create a new items list that includes the exclusion (which is just an Item linked to no file)
+    items = []
+    cursor = ad.begin
+
+    for excl in exclusion_set:
+        # ajout de l'audio entre le curseur et le debut de l'exclusion
+        if cursor != excl.begin:
+            items.extend(
+                AudioData.items_from_files(
+                    files=ad.files,
+                    begin=cursor,
+                    end=excl.begin,
+                )
+            )
+        # exclusion mis a zero
+        items.append(
+            AudioItem(
+                file=None,
+                begin=excl.begin,
+                end=excl.end,
+            ),
+        )
+        cursor = excl.end
+    if cursor != ad.end:
+        items.extend(
+            AudioData.items_from_files(
+                files=ad.files,
+                begin=cursor,
+                end=ad.end,
+            )
+        )
+
+    # Replace the AudioData items with the updated items:
+    ad.items = items
+
+
+# Get and plot the corresponding spectrodata after exclusion
+
+ads_excl = project.get_output("10min_reshape")
+sds_excl = SpectroDataset.from_audio_dataset(audio_dataset=ads_excl,
+                                            fft=SFT,
+                                            )
+
+import matplotlib.dates as mdates
+for i,sd_excl in enumerate(sds_excl.data[first:last]):
+    axs = figures[i].get_axes()
+    sd_excl.plot(ax=axs[1])
+    axs[1].set_ylabel("Frequency (Hz)")
+    axs[1].set_xlabel("Time (m/%d %H:%M)")
+    axs[1].xaxis.set_major_formatter(mdates.DateFormatter("%m/%d %H:%M"))
+plt.show()
+
+
+
 # # Check the values have been put to 0 :
 # audio_values = ad.get_value()
 #
