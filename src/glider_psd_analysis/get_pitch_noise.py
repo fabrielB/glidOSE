@@ -34,7 +34,7 @@ input_dir26 = Path(r"L:\acoustock\Bioacoustique\DATASETS\GLIDER\DATA\MISSION_62_
 nav26 = pd.read_csv(input_dir26 / "nav26.csv",
                  parse_dates=['Timestamp'])
 ## get noise history dataframe of 2026 campagne
-start_campaign = pd.Timestamp('2026-02-10 00:00:00', tz='UTC')
+start_campaign = pd.Timestamp('2026-02-10 06:10:00', tz='UTC')
 noise_hist26 = pd.read_csv(
     input_dir26 / "seaexplorer_noise_history.csv",
     parse_dates=['Timestamp'],
@@ -116,7 +116,7 @@ sds = SpectroDataset.from_audio_dataset(audio_dataset=ads,
                                             fft=SFT,
                                             )
 
-first, last = 423,432
+first, last = 52,57
 figures = []
 for sd in (sds.data[first:last]):
     fig, axs = plt.subplots(2,1)
@@ -124,12 +124,14 @@ for sd in (sds.data[first:last]):
     sd.plot(ax=axs[0])
 
 # décallage pour prendre en compte le temps de réaction du detecteur de bruit.
-delay = pd.Timedelta(4, unit='s')
-noisy_intervals['Beginning timestamps'] -= delay
-noisy_intervals['End timestamps'] -= delay * .75
+delay = pd.Timedelta(6, unit='s')
+noisy_intervals['Beginning timestamps'] -= delay * 1.3
+noisy_intervals['End timestamps'] -= delay * .7
 
-mask = noisy_intervals['End timestamps'] - noisy_intervals['Beginning timestamps'] < pd.Timedelta(5, unit='s')
-noisy_intervals.loc[mask,"End timestamps"] = noisy_intervals.loc[mask,"Beginning timestamps"] + pd.Timedelta(5, unit='s')
+delta_t = noisy_intervals['End timestamps'] - noisy_intervals['Beginning timestamps']
+mask = delta_t < pd.Timedelta(10, unit='s')
+noisy_intervals.loc[mask,"End timestamps"] += (pd.Timedelta(10, unit='s')-delta_t.loc[mask])/2
+noisy_intervals.loc[mask,"Beginning timestamps"] -= (pd.Timedelta(10, unit='s')-delta_t.loc[mask])/2
 
 for ad in project.get_output("10min_reshape").data:
     if not type(ad) == AudioData:
@@ -202,9 +204,9 @@ for i,sd_excl in enumerate(sds_excl.data[first:last]):
     sd_excl.plot(ax=axs[1])
     axs[1].set_ylabel("Frequency (Hz)")
     axs[1].set_xlabel("Time (m/%d %H:%M)")
-    axs[1].xaxis.set_major_formatter(mdates.DateFormatter("%m/%d %H:%M"))
+    axs[1].xaxis.set_major_formatter(mdates.DateFormatter("%m/%d %H:%M:%S"))
 plt.show()
-
+# sds_excl.save_spectrogram(folder=Path(r".\audio\data\processed\spectro_10min"))
 
 
 # # Check the values have been put to 0 :
