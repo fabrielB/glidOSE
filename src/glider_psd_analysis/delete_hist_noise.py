@@ -86,6 +86,8 @@ def get_noisy_intervals(nav,depth_lim:float=50) :
                          'End timestamps': last_pos_noisy.iloc[1:].reset_index(drop=True)}).sort_index()
 
 pilot_noise_intervals = get_pilot_noise(noise_hist26)
+limit_depth = 100
+noisy_intervals26 = get_noisy_intervals(nav26, depth_lim=limit_depth)
 
 assert (pilot_noise_intervals["Beginning timestamps"] == pilot_noise_intervals["End timestamps"]).sum() == 0 # vérifie qu'il n'y a pas d'intervalle nuls
 
@@ -137,11 +139,12 @@ def delay_noise_intervals(noise_intervals, delay_:float=6., duration_min:float=1
     noise_intervals['Beginning timestamps'] -= delay_ * 1.3
     noise_intervals['End timestamps'] -= delay_ * .7
     # Lengthen too short intervals to intervals of length duration_min
-    delta_t = noise_intervals['End timestamps'] - pilot_noise_intervals['Beginning timestamps']
+    delta_t = noise_intervals['End timestamps'] - noise_intervals['Beginning timestamps']
     mask = delta_t < pd.Timedelta(duration_min, unit='s')
-    noise_intervals.loc[mask, "End timestamps"] += (pd.Timedelta(10, unit='s') - delta_t.loc[mask]) / 2
-    noise_intervals.loc[mask, "Beginning timestamps"] -= (pd.Timedelta(10, unit='s') - delta_t.loc[mask]) / 2
+    noise_intervals.loc[mask, "End timestamps"] += (pd.Timedelta(duration_min, unit='s') - delta_t.loc[mask]) / 2
+    noise_intervals.loc[mask, "Beginning timestamps"] -= (pd.Timedelta(duration_min, unit='s') - delta_t.loc[mask]) / 2
     return noise_intervals
+
 def delete_noise(noisy_intervals,ad:AudioData):
     """
     Replace audio items corresponding to noise intervals with empty items of same duration.
@@ -202,7 +205,7 @@ def delete_noise(noisy_intervals,ad:AudioData):
         )
     # Replace the AudioData items with the updated items:
     ad.items = items
-
+########################################################################################################################
 
 ### Calcul et tracé des spectro avant exclusion du bruit ###
 win_size = 512
@@ -232,12 +235,18 @@ for sd in (sds.data[first:last]):
     sd.plot(ax=axs[0])
 
 
-### exclusion des intervalles bruyant dans chaque section de 10 min
+### exclusion des intervalles bruyants dans chaque section de 10 min
+pilot_noise_intervals = delay_noise_intervals(pilot_noise_intervals)
 for ad in project.get_output("10min_reshape").data:
     if not type(ad) == AudioData:
         print('Error')
         continue
-    delete_noise(pilot_noise_intervals, ad)
+    delete_noise(noisy_intervals=noisy_intervals26,
+                 ad=ad,
+                 )
+    delete_noise(noisy_intervals=pilot_noise_intervals,
+                 ad=ad,
+                 )
 
 
 # Get and plot the corresponding spectrodata after exclusion
