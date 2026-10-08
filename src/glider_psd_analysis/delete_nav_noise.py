@@ -37,32 +37,37 @@ nav26 = pd.read_csv(input_dir26 / "nav26.csv",
                  parse_dates=['Timestamp'])
 
 ## select quiet parts of the nav (rejects states like : GPS activated, transmitting, surfacing, inflecting up/down)
-def get_noisy_intervals(nav) :
+def get_noisy_intervals(nav,depth_lim:float=50) :
     """ Extract the begining and end timestamps of Going up/down intervals, considered as "quiet"
     Parameters
     nav : pd.DataFrame
         Nav parameters
+    depth_lim : float=50
+        Depth limit in meters above which noise intervals are NOT considered
     Returns
     quiet_intervals : pandas.DataFrame
     """
     # Select only "Going up" or "Going down" intervals
     quiet_nav = nav.copy()
-    quiet_nav = quiet_nav.copy()
-    quiet_nav = quiet_nav[(quiet_nav['NavState'] == 'Going up') | (quiet_nav['NavState'] == 'Going down')]
-
+    # quiet_nav = quiet_nav[((quiet_nav['NavState'] == 'Going up') & (quiet_nav['Depth']<depth_lim))
+    #                       | ((quiet_nav['NavState'] == 'Going down') & (quiet_nav['Depth']<depth_lim))]
+    quiet_nav = quiet_nav[((quiet_nav['NavState'] == 'Going up') | (quiet_nav['NavState'] == 'Going down'))
+                          & (quiet_nav['Depth']<-depth_lim)]
     # compare 2 consecutive index to detect state shifts
     shift_mask = (quiet_nav['NavState'] != quiet_nav['NavState'].shift())
-    quiet_nav['episode_id'] = shift_mask.cumsum()
-    first_pos_noisy = quiet_nav.groupby('episode_id').last()[['Timestamp']].rename(columns={'Timestamp':'Beginning timestamps'})
-    last_pos_noisy = quiet_nav.groupby('episode_id').first()[['Timestamp']].rename(columns={'Timestamp':'End timestamps'})
+    noise_episode = shift_mask.cumsum()
+    quiet_nav = quiet_nav.assign(episode_id=noise_episode)
+    first_pos_noisy = quiet_nav.groupby('episode_id').last()['Timestamp']
+    last_pos_noisy = quiet_nav.groupby('episode_id').first()['Timestamp']
 
-    noisy_intervals = (
-        pd.concat([first_pos_noisy.iloc[:-1].reset_index(),last_pos_noisy.iloc[1:].reset_index(drop=True)], axis=1)
-        .sort_index()
-    )
-    return noisy_intervals
+    return pd.DataFrame({'Beginning timestamps': first_pos_noisy.iloc[:-1].reset_index(drop=True),
+                         'End timestamps': last_pos_noisy.iloc[1:].reset_index(drop=True)}).sort_index()
 
-noisy_intervals26 = get_noisy_intervals(nav26)
+
+
+limit_depth = 100
+noisy_intervals26 = get_noisy_intervals(nav26, depth_lim=limit_depth)
+
 # noisy_nav26 = nav26.copy()
 # noisy_nav26 = noisy_nav26[(noisy_nav26['NavState'] == 'GPS activated')
 #                           | (noisy_nav26['NavState'] == 'Transmitting')
