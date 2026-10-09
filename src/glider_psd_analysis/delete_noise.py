@@ -89,7 +89,7 @@ def delay_noise_intervals(noise_intervals_, delay_:float=6., duration_min:float=
     noise_intervals.loc[mask, "Beginning timestamps"] -= (pd.Timedelta(duration_min, unit='s') - delta_t.loc[mask]) / 2
     return noise_intervals
 
-def delete_noise(noisy_intervals_,ad_:AudioData):
+def delete_noise(noisy_intervals_, ad_:AudioData):
     """
     Replace audio items corresponding to noise intervals with empty items of same duration.
     Parameters:
@@ -194,6 +194,22 @@ if __name__ == '__main__':
 
 
     ############## Computation and plot of spectro BEFORE and AFTER noise exclusion ####################
+
+
+
+
+    ### exclusion des intervalles bruyants dans chaque section de 10 min
+    for ad in project.get_output("10min_reshape").data:
+        if not type(ad) == AudioData:
+            print('Error')
+            continue
+        delete_noise(noisy_intervals_=noisy_intervals,
+                     ad_=ad,
+                     )
+    ads_excl = project.get_output("10min_reshape")
+    populated_ratio = 0.7
+    ads_excl.remove_empty_data(threshold=populated_ratio)
+    # Get and plot the corresponding spectrodata after exclusion
     win_size = 512
     nfft = 1024
     ovlp = 0.9
@@ -208,41 +224,17 @@ if __name__ == '__main__':
         fs=fs,
         scale_to="psd"
     )
-    ads = project.get_output("10min_reshape")
-    sds = SpectroDataset.from_audio_dataset(audio_dataset=ads,
-                                            fft=SFT,
-                                            )
 
-    first, last = 52, 57
-    figures = []
-    for sd in (sds.data[first:last]):
-        fig, axs = plt.subplots(2, 1)
-        figures.append(fig)
-        sd.plot(ax=axs[0])
-
-    ### exclusion des intervalles bruyants dans chaque section de 10 min
-    for ad in project.get_output("10min_reshape").data:
-        if not type(ad) == AudioData:
-            print('Error')
-            continue
-        delete_noise(noisy_intervals_=noisy_intervals,
-                     ad_=ad,
-                     )
-
-
-    # Get and plot the corresponding spectrodata after exclusion
-
-    ads_excl = project.get_output("10min_reshape")
     sds_excl = SpectroDataset.from_audio_dataset(audio_dataset=ads_excl,
                                                  fft=SFT,
                                                  )
-
+    first, last = 52, 57
     for i, sd_excl in enumerate(sds_excl.data[first:last]):
-        axs = figures[i].get_axes()
-        sd_excl.plot(ax=axs[1])
-        axs[1].set_ylabel("Frequency (Hz)")
-        axs[1].set_xlabel("Time (m/%d %H:%M)")
-        axs[1].xaxis.set_major_formatter(mdates.DateFormatter("%m/%d %H:%M:%S"))
+        fig, ax = plt.subplots()
+        sd_excl.plot(ax=ax)
+        ax.set_ylabel("Frequency (Hz)")
+        ax.set_xlabel("Time (m/%d %H:%M)")
+        ax.xaxis.set_major_formatter(mdates.DateFormatter("%m/%d %H:%M:%S"))
     plt.show()
     # sds_excl.save_spectrogram(folder=Path(r".\audio\data\processed\spectro_10min"))
 
