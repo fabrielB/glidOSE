@@ -192,12 +192,7 @@ if __name__ == '__main__':
                                 ignore_index=True,
                                 )
 
-
-    ############## Computation and plot of spectro BEFORE and AFTER noise exclusion ####################
-
-
-
-
+    ############## Computation and plot of spectro and welch AFTER noise exclusion ####################
     ### exclusion des intervalles bruyants dans chaque section de 10 min
     for ad in project.get_output("10min_reshape").data:
         if not type(ad) == AudioData:
@@ -209,7 +204,8 @@ if __name__ == '__main__':
     ads_excl = project.get_output("10min_reshape")
     populated_ratio = 0.7
     ads_excl.remove_empty_data(threshold=populated_ratio)
-    # Get and plot the corresponding spectrodata after exclusion
+
+    ### Get and plot the corresponding spectrodata after exclusion
     win_size = 512
     nfft = 1024
     ovlp = 0.9
@@ -237,7 +233,9 @@ if __name__ == '__main__':
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%m/%d %H:%M:%S"))
     plt.show()
     # sds_excl.save_spectrogram(folder=Path(r".\audio\data\processed\spectro_10min"))
+    ### get welch
 
+    sds_excl.write_welch(folder=folder/r"processed/10min_welch")
 
 
 
