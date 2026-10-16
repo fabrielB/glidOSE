@@ -4,6 +4,11 @@ from osekit import setup_logging
 from osekit.core.instrument import Instrument
 from osekit.public.project import Project
 import numpy as np
+import osekit.config as config
+
+config.resample_quality_settings["downsample"] = "MQ"
+config.resample_quality_settings["upsample"] = "HQ"
+
 
 setup_logging()
 
