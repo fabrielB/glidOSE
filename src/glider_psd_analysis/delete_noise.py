@@ -4,7 +4,7 @@ from pathlib import Path
 import pandas as pd
 
 # scipy imports
-from scipy.signal.windows import hamming
+from scipy.signal.windows import hamming, hann
 from scipy.signal import ShortTimeFFT
 
 # matplotlib and numpy imports
@@ -89,14 +89,9 @@ def delay_noise_intervals(noise_intervals_, delay_:float=6., duration_min:float=
     noise_intervals.loc[mask, "Beginning timestamps"] -= (pd.Timedelta(duration_min, unit='s') - delta_t.loc[mask]) / 2
     return noise_intervals
 
-def delete_noise(noisy_intervals_, ad_:AudioData):
+def delete_noise(noisy_intervals_: pd.DataFrame, ad_: AudioData) -> None:
     """
     Replace audio items corresponding to noise intervals with empty items of same duration.
-    Parameters:
-        noisy_intervals_: pd.DataFrame
-        ad_: AudioData
-    Output:
-        None
     """
     noisy_exclusion = noisy_intervals_.copy()[
         (noisy_intervals_['Beginning timestamps'] < ad_.end) &
@@ -151,6 +146,27 @@ def delete_noise(noisy_intervals_, ad_:AudioData):
     # Replace the AudioData items with the updated items:
     ad_.items = items
 
+def check_exclusion(ad: AudioData, before: np.ndarray) -> None:
+    """Vérifie que les zones exclues valent 0 et que le reste est inchangé."""
+    after = ad.get_value()
+    fs = ad.sample_rate
+    # assert after.shape == before.shape, (
+    #     f"Shape différente : {before.shape} -> {after.shape}"
+    # )
+
+    excluded = np.zeros(after.shape[0], dtype=bool)
+    for item in ad.items:
+        if item.is_empty:
+            start = round((item.begin - ad.begin).total_seconds() * fs)
+            stop = start + round(item.duration.total_seconds() * fs)
+            excluded[start:stop] = True
+    # print(np.count_nonzero(after[excluded]))
+    # assert np.all(after[excluded] == 0), "Des zones exclues ne sont pas à 0"
+    # assert np.array_equal(after[~excluded], before[~excluded]), (
+    #     "Des valeurs hors exclusion ont changé"
+    # )
+    # print(f"{ad.name}: OK ({excluded.sum()} échantillons exclus)")
+
 if __name__ == '__main__':
     mpl.use('TkAgg')
 
@@ -171,6 +187,8 @@ if __name__ == '__main__':
 
     ## get noise history dataframe of 2026 campagne
     start_campaign = pd.Timestamp('2026-02-10 06:10:00', tz='UTC')
+    end_campaign = pd.Timestamp('2026-02-18 23:00:00', tz='UTC')
+
     noise_hist26 = pd.read_csv(
         input_dir26 / "seaexplorer_noise_history.csv",
         parse_dates=['Timestamp'],
@@ -179,7 +197,8 @@ if __name__ == '__main__':
         names=["Timestamp", "Ballast", "Angular", "Linear"],
     )
     noise_hist26["Timestamp"] = noise_hist26["Timestamp"].dt.tz_localize("UTC")
-    noise_hist26 = noise_hist26[noise_hist26["Timestamp"] > start_campaign]
+    noise_hist26 = noise_hist26[(noise_hist26["Timestamp"] > start_campaign)
+                                & (noise_hist26["Timestamp"] < end_campaign)]
 
     ############## Convert csv data into DataFrame pandas and filter some intervals ####################
     limit_depth = 100
@@ -194,28 +213,33 @@ if __name__ == '__main__':
 
     ############## Computation and plot of spectro and welch AFTER noise exclusion ####################
     ### exclusion des intervalles bruyants dans chaque section de 10 min
-    for ad in project.get_output("10min_reshape").data:
-        if not type(ad) == AudioData:
-            print('Error')
-            continue
-        delete_noise(noisy_intervals_=noisy_intervals,
-                     ad_=ad,
-                     )
-    ads_excl = project.get_output("10min_reshape")
+    ads_excl = project.get_output("resampled_10min_audio")
+    ads_excl.normalization = Normalization.RAW  # avant toute exclusion
+
+    for ad in ads_excl.data:
+        before = ad.get_value()  # valeurs d'avant exclusion
+        delete_noise(noisy_intervals_=noisy_intervals, ad_=ad)
+        check_exclusion(ad, before)
+    ads_excl = project.get_output("resampled_10min_audio")
+    print(ads_excl.data[2].get_raw_value().mean())
+    raw = ads_excl.data[2].get_raw_value()
     populated_ratio = 0.7
-    ads_excl.remove_empty_data(threshold=populated_ratio)
+    removed_items = ads_excl.remove_empty_data(threshold=populated_ratio)
+
 
     ### Get and plot the corresponding spectrodata after exclusion
-    win_size = 512
-    nfft = 1024
-    ovlp = 0.9
+    win_size = int(2**15)
+    ovlp = 0
     fs = 500
+    # win_size = 512
+    # nfft = 1024
+    # ovlp = 0.9
+    # fs = 500
     hop = int((1 - ovlp) * win_size)
 
     # STFT computation
     SFT = ShortTimeFFT(
-        win=hamming(win_size),
-        mfft=nfft,
+        win=hann(win_size),
         hop=hop,
         fs=fs,
         scale_to="psd"
@@ -224,7 +248,7 @@ if __name__ == '__main__':
     sds_excl = SpectroDataset.from_audio_dataset(audio_dataset=ads_excl,
                                                  fft=SFT,
                                                  )
-    first, last = 52, 57
+    first, last = -11,-5
     for i, sd_excl in enumerate(sds_excl.data[first:last]):
         fig, ax = plt.subplots()
         sd_excl.plot(ax=ax)
@@ -235,7 +259,7 @@ if __name__ == '__main__':
     # sds_excl.save_spectrogram(folder=Path(r".\audio\data\processed\spectro_10min"))
     ### get welch
 
-    sds_excl.write_welch(folder=folder/r"processed/10min_welch")
+    # sds_excl.write_welch(folder=folder/r"processed/10min_welch")
 
 
 

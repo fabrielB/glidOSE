@@ -35,6 +35,8 @@ nav26 = pd.read_csv(input_dir26 / "nav26.csv",
                  parse_dates=['Timestamp'])
 ## get noise history dataframe of 2026 campagne
 start_campaign = pd.Timestamp('2026-02-10 06:10:00', tz='UTC')
+end_campaign = pd.Timestamp('2026-02-18 23:00:00', tz='UTC')
+
 noise_hist26 = pd.read_csv(
     input_dir26 / "seaexplorer_noise_history.csv",
     parse_dates=['Timestamp'],
@@ -99,30 +101,32 @@ end_to_end_db = 20 * np.log10(adc) - sensi_db
 
 setup_logging()
 
-folder = Path(r'.\audio')
+folder = Path(r'.\audio_')
 if (json:=folder/'project.json').exists():
     project = Project.from_json(json)
 else:
     project = Project(
         folder=folder,
-        strptime_format="%y%m%d_%H%M%S",
+        strptime_format="%y_%m_%d_%H_%M_%S",
         timezone="UTC",
         instrument=Instrument(end_to_end_db=end_to_end_db),
     )
 
     project.build()
 #%% Reshape de l'audio original en section de 10 min
-# fs = 500
-#
-# reshape_audio = Transform(
-#     output_type = OutputType.AUDIO,
-#     begin=start_campaign,
-#     data_duration=pd.Timedelta(10, unit='min'), # Duration of the new audio files
-#     sample_rate=fs, # Sample rate of the new audio files
-#     name="10min_reshape",
-# )
-#
-# project.run(transform=reshape_audio)
+fs = 500
+
+normalize_audio = Transform(
+    output_type = OutputType.AUDIO,
+    begin=start_campaign,
+    end=end_campaign,
+    data_duration=pd.Timedelta(10,unit='min'),
+    sample_rate=fs, # Sample rate of the new audio files
+    normalization=Normalization.DC_REJECT,
+    name="Normalised",
+)
+
+project.run(transform=normalize_audio)
 #%%%%%
 def delay_noise_intervals(noise_intervals, delay_:float=6., duration_min:float=10.) :
     """
