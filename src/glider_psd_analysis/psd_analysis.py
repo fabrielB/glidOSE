@@ -3,7 +3,11 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib as mpl
 import pandas as pd
+from scipy.interpolate import PchipInterpolator
 from pathlib import Path
+mpl.use('TkAgg')
+
+
 def HP_filter_db(freq, f0):
     """filtre d'ordre 1"""
     return 20 * np.log10(np.abs(1j * (freq / f0) / (1 + 1j * (freq / f0))))
@@ -12,18 +16,45 @@ def HP_filter_db(freq, f0):
 #     return np.abs(-(freq/f0) ** 2 / (1 +  1j * (freq/f0)/Q - (freq/f0) ** 2))
 
 
-mpl.use('TkAgg')
 
-folder = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\processed\10min_welch")
-data = np.load(folder/'2026_02_10_06_20_00_000000+0000.npz')
-
+# folder_welch = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\processed\10min_welch")
+# data = np.load(folder_welch/'2026_02_10_06_20_00_000000+0000.npz')
+# folder_welch = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\processed\1min_test_welch_")
+# data = np.load(folder_welch/'2026_02_10_06_26_00_000000+0000.npz')
+folder_welch = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\processed\10_1min_test_welch_2kHz")
+data = np.load(folder_welch/'2026_02_10_08_14_00_000000+0000.npz')
 freq = data['freq'][1:]
-freq_slope = np.arange(55,110)
-freq_slope2 = np.arange(10,40)
-Pxx = data['pxs'][:,1:] # collection of PSD
+folder_welch2 = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\processed\10_1min_test_welch_96kHz")
+data2 = np.load(folder_welch2/'2026_02_10_08_14_00_000000+0000.npz')
+freq2 = data2['freq'][1:]
+
+calibration_data = pd.read_csv(
+    r"C:\Users\bremonga\AppData\Local\Temp\bremonga\mcrCache9.9\MANTA_0\MANTA\calibrationinformation\hydrophones\GTI\GTI_M36_V0.csv"
+)
+
+sensi = np.interp(np.log10(freq),np.log10(calibration_data["Frequency"]),calibration_data["Sensitivity"]) + 200.2
+sensi2 = np.interp(np.log10(freq2),np.log10(calibration_data["Frequency"]),calibration_data["Sensitivity"]) + 200.2
+
+# plt.figure()
+# # plt.semilogx(freq,sensi)
+# plt.semilogx(calibration_data["Frequency"],calibration_data["Sensitivity"],'k')
+# plt.grid(which="both")
+# plt.show()
+freq_slope = np.arange(30,70)
+freq_slope2 = np.arange(1,12)
 P_REF = 1e-6 # 1uPa
+Pxx = data['pxs'][:,1:] # collection of PSD
 Pxx_db = 10 * np.log10(Pxx[np.where(np.all(Pxx,axis=1))] / (P_REF**2))  # compute dB values on non all zero lines
-Pxx_db_filt = Pxx_db-HP_filter_db(freq, 10)
+Pxx2 = data2['pxs'][:,1:] # collection of PSD
+Pxx_db2 = 10 * np.log10(Pxx2[np.where(np.all(Pxx2,axis=1))] / (P_REF**2))  # compute dB values on non all zero lines
+
+#Filtered PSD
+Pxx_db_filt_3db_20Hz = Pxx_db-HP_filter_db(freq, 20)
+Pxx_db_filt_3db_10Hz = Pxx_db-HP_filter_db(freq, 10)
+Pxx_db_filt = Pxx_db-sensi
+Pxx_db_filt_3db_20Hz2 = Pxx_db2-HP_filter_db(freq2, 20)
+Pxx_db_filt_3db_10Hz2 = Pxx_db2-HP_filter_db(freq2, 10)
+Pxx_db_filt2 = Pxx_db2-sensi2
 
 
 def slope(freq, power, offset) :
@@ -31,20 +62,27 @@ def slope(freq, power, offset) :
 pow =  -3.2
 pow2 = -5/3
 fig, ax = plt.subplots(figsize=(8, 8))
-# for i in range(Pxx_db.shape[0]):
-#     px_db = Pxx_db[i,:]
-#     ax.semilogx(freq, px_db, alpha=0.1)
-ax.semilogx(freq, Pxx_db.mean(axis=0), color='k', label='mean')
-ax.semilogx(freq, np.percentile(Pxx_db, q=50, axis=0), color='r', label='median')
-ax.semilogx(freq, Pxx_db_filt.mean(axis=0), '--k', label='mean')
-ax.semilogx(freq, np.percentile(Pxx_db_filt, q=50, axis=0), '--r', label='median')
-ax.semilogx(freq_slope, slope(freq_slope,pow,160), '--b', label='$f^{-3.2}$ slope')
-ax.semilogx(freq_slope2, slope(freq_slope2,pow2,135), '--c', label='$f^{-5/3}$ slope')
+for i in range(Pxx_db_filt.shape[0]):
+    px_db = Pxx_db_filt[i,:]
+    px_db2 = Pxx_db_filt2[i,:]
+    ax.semilogx(freq, px_db,'b', alpha=0.5)
+    ax.semilogx(freq2, px_db2,'r', alpha=0.5)
 
+ax.semilogx(freq, Pxx_db_filt.mean(axis=0), color='k', label='mean')
+ax.semilogx(freq2, Pxx_db_filt2.mean(axis=0),'--k', label='mean2')
+# ax.semilogx(freq, np.percentile(Pxx_db, q=50, axis=0), color='k', label='No filter')
+# # ax.semilogx(freq, Pxx_db_filt.mean(axis=0), '--k', label='mean')
+# ax.semilogx(freq, np.percentile(Pxx_db_filt, q=50, axis=0), '--r', label='filter sensitivity')
+# ax.semilogx(freq, np.percentile(Pxx_db_filt_3db_20Hz, q=50, axis=0), '--g', label='HP filter -3db@20Hz')
+# ax.semilogx(freq, np.percentile(Pxx_db_filt_3db_10Hz, q=50, axis=0), label='HP filter -3db@10Hz')
+
+ax.semilogx(freq_slope, slope(freq_slope,pow,160), '--b', label='$f^{-3.2}$ slope')
+ax.semilogx(freq_slope2, slope(freq_slope2,pow2,140), '--c', label='$f^{-5/3}$ slope')
+# ax.set_title('1 min PSD')
 ax.set_xlabel('Frequency [Hz]')
 ax.set_ylabel(r'PSD [dB re $1\mu Pa^2/Hz$]')
-ax.set_xlim(3,250)
-ax.set_ylim(70,120)
+ax.set_xlim(1,50000)
+# ax.set_ylim(40,140)
 ax.legend()
 ax.grid(which='both')
 plt.show()

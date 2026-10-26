@@ -15,7 +15,9 @@ import numpy as np
 
 # osekit imports
 from osekit.core.audio_data import AudioData
+from osekit.core.audio_dataset import AudioDataset
 from osekit.core.audio_file import AudioFile
+from osekit.core.spectro_file import SpectroFile
 from osekit.core.audio_item import AudioItem
 from osekit.core.event import Event
 from osekit.public.project import Project
@@ -25,7 +27,12 @@ from osekit.utils.audio import Normalization
 from osekit.core.spectro_data import SpectroData
 from osekit.core.spectro_dataset import SpectroDataset
 from osekit.core.instrument import Instrument
-
+import osekit.config as config
+config.resample_quality_settings = {
+    "downsample": "MQ",
+    "upsample": "MQ",
+}
+print(config.resample_quality_settings)
 #################### FUNCTIONS ########################
 
 def get_pilot_noise(noise_hist_):
@@ -43,20 +50,33 @@ def get_pilot_noise(noise_hist_):
     last = noise_hist.groupby('episode_id').last()["Timestamp"]
     return pd.DataFrame({'Beginning timestamps': first, 'End timestamps': last})
 
-def get_nav_noise(nav,depth_lim:float=50) :
+def get_nav_noise(nav,depth_lim:float=50, descent=True, ascent=True) :
     """ Extract the begining and end timestamps of Going up/down intervals, considered as "quiet"
     Parameters
     nav : pd.DataFrame
         Nav parameters
     depth_lim : float=50
         Depth limit in meters above which noise intervals are NOT considered
+    descent : bool=True
+        Keeps going down intervals if true, discards them if false
+    ascent : bool=True
+        Keeps going up intervals if true, discards them if false
     Returns
     quiet_intervals : pandas.DataFrame
     """
     # Select only "Going up" or "Going down" intervals
-    quiet_nav = nav.copy()
-    quiet_nav = quiet_nav[((quiet_nav['NavState'] == 'Going up') | (quiet_nav['NavState'] == 'Going down'))
-                          & (quiet_nav['Depth']<-depth_lim)]
+    assert ascent or descent, "At least one of ascent or descent must be True"
+
+    states = []
+    if ascent:
+        states.append("Going up")
+    if descent:
+        states.append("Going down")
+
+    quiet_nav = nav[
+        nav["NavState"].isin(states)
+        & (nav["Depth"] < -depth_lim)
+        ].copy()
     # compare 2 consecutive index to detect state shifts
     shift_mask = (quiet_nav['NavState'] != quiet_nav['NavState'].shift())
     noise_episode = shift_mask.cumsum()
@@ -170,13 +190,6 @@ def check_exclusion(ad: AudioData, before: np.ndarray) -> None:
 if __name__ == '__main__':
     mpl.use('TkAgg')
 
-    ############ Importation of the projet ####################
-    setup_logging()
-    folder = Path(r'..\..\audio')
-    # folder = Path(r'.\audio')
-
-    json = folder / 'project.json'
-    project = Project.from_json(json)
     ############ Get nav and noise_hist data from csv ###############
     input_dir26 = Path(
         r"L:\acoustock\Bioacoustique\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026\APRES_MISSION\NAV")  # nav 2026
@@ -202,7 +215,7 @@ if __name__ == '__main__':
 
     ############## Convert csv data into DataFrame pandas and filter some intervals ####################
     limit_depth = 100
-    nav_noise_intervals = get_nav_noise(nav26, depth_lim=limit_depth)
+    nav_noise_intervals = get_nav_noise(nav26, depth_lim=limit_depth, descent=False)
     pilot_noise_intervals = get_pilot_noise(noise_hist26)
     pilot_noise_intervals = delay_noise_intervals(pilot_noise_intervals)
     # concatenation des deux dataframe
@@ -211,45 +224,98 @@ if __name__ == '__main__':
                                 ignore_index=True,
                                 )
 
+    ############ Acces audios and create audiodataset ####################
+
+    sensi_db = -174.7  # Valeur de sensibilité renseignée dans Trac (sensi + gain preamp) en dB re 1V/uPa ;
+    adc = 2.5  # tension de l'ADC en V (prise comme coeff de pleine echelle)
+    end_to_end_db = 20 * np.log10(adc) - sensi_db
+
+    afs = [AudioFile(file,
+                     strptime_format=r"%y%m%d_%H%M%S",
+                     timezone="UTC",
+                     )
+           for file in Path(r"L:\acoustock\Bioacoustique\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026\APRES_MISSION\ACOUSTIQUE\Data").rglob("*.wav")
+           ]
+    ads = AudioDataset.from_files(
+        afs,
+        begin = start_campaign,
+        end = end_campaign,
+        data_duration=pd.Timedelta(minutes=1),
+        instrument=Instrument(end_to_end_db=end_to_end_db),
+        normalization=Normalization.DC_REJECT
+    )
+    ### Resample (Not mandatory)###
+    # fs = 2000
+    # ads.sample_rate = fs
+    fs = ads.sample_rate # for fs=96kHz
+
+    print(fs)
+
     ############## Computation and plot of spectro and welch AFTER noise exclusion ####################
     ### exclusion des intervalles bruyants dans chaque section de 10 min
-    ads_excl = project.get_output("resampled_10min_audio")
+    ads_excl = AudioDataset(data=ads.data)
     ads_excl.normalization = Normalization.RAW  # avant toute exclusion
 
     for ad in ads_excl.data:
-        before = ad.get_value()  # valeurs d'avant exclusion
+        # before = ad.get_value()  # valeurs d'avant exclusion
         delete_noise(noisy_intervals_=noisy_intervals, ad_=ad)
-        check_exclusion(ad, before)
-    ads_excl = project.get_output("resampled_10min_audio")
-    print(ads_excl.data[2].get_raw_value().mean())
-    raw = ads_excl.data[2].get_raw_value()
-    populated_ratio = 0.7
+        # check_exclusion(ad, before)
+
+    populated_ratio = 0.9
     removed_items = ads_excl.remove_empty_data(threshold=populated_ratio)
+    # ads_excl.write(folder=Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\data\audio\1min_audio_cleaned_96kHz_2026"))
 
+    ads_sub = AudioDataset(data=ads_excl.data[2000:3000])
+    # ads_sub.write(folder=Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\data\audio\10_1min_audios_clean_2kHz"))
+    # ads_sub.write(folder=Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\data\audio\10_1min_audios_clean_96kHz"))
+    # ads_sub.write(folder=Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\data\audio\1000_1min_audios_clean_96kHz"))
 
-    ### Get and plot the corresponding spectrodata after exclusion
-    win_size = int(2**15)
-    ovlp = 0
-    fs = 500
+    ############################ get welch #########################
+#%%
+    ovlp = 0.5
+    # win_size = 2**15 # for fs=2kHz
+    win_size = 2**19 # for fs=96kHz
+
+    nfft = win_size
+    hop = int((1 - ovlp) * win_size)
+
     # win_size = 512
     # nfft = 1024
     # ovlp = 0.9
     # fs = 500
-    hop = int((1 - ovlp) * win_size)
 
     # STFT computation
     SFT = ShortTimeFFT(
         win=hann(win_size),
         hop=hop,
         fs=fs,
+        mfft=nfft,
         scale_to="psd"
     )
-
-    sds_excl = SpectroDataset.from_audio_dataset(audio_dataset=ads_excl,
+    # sds_excl = SpectroDataset.from_audio_dataset(audio_dataset=ads_excl,
+    #                                              fft=SFT,
+    #                                              )
+    sds_sub = SpectroDataset.from_audio_dataset(audio_dataset=ads_sub,
                                                  fft=SFT,
                                                  )
-    first, last = -11,-5
-    for i, sd_excl in enumerate(sds_excl.data[first:last]):
+    # sfs = [SpectroFile(file,
+    #                  strptime_format="%Y_%m_%d_%H_%M_%S_%f%z",
+    #                  timezone="UTC",
+    #                  )
+    #        for file in Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\data\audio\1000_1min_audios_clean_96kHz").glob("*.wav")
+    #        ]
+    # sds_sub = SpectroDataset.from_files(files=sfs,
+    #                                     fft=SFT,
+    #                                     )
+    # sds_excl.write_welch(folder=folder/r"processed/10min_welch")
+    # sds_sub.write_welch(folder=Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\processed\10_1min_test_welch_2kHz"))
+    # sds_sub.write_welch(folder=Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\processed\10_1min_test_welch_96kHz"))
+
+
+    ############## Plot the corresponding spectrodata after exclusion ####################
+
+    first, last = 10,15
+    for i, sd_excl in enumerate(sds_sub.data[first:last]):
         fig, ax = plt.subplots()
         sd_excl.plot(ax=ax)
         ax.set_ylabel("Frequency (Hz)")
@@ -257,10 +323,6 @@ if __name__ == '__main__':
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%m/%d %H:%M:%S"))
     plt.show()
     # sds_excl.save_spectrogram(folder=Path(r".\audio\data\processed\spectro_10min"))
-    ### get welch
-
-    # sds_excl.write_welch(folder=folder/r"processed/10min_welch")
-
 
 
 

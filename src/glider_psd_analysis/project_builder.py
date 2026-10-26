@@ -26,16 +26,18 @@ audio_files = list(
 ### Build project with end_to_end_db value
 adc = 2.5  # tension de l'ADC en V (prise comme coeff de pleine echelle)
 end_to_end_db = 20 * np.log10(adc) - sensi_db
-
 project_folder = Path(r".\audio")
-project = Project(
-    folder=project_folder,
-    strptime_format="%y%m%d_%H%M%S",
-    timezone="UTC",
-    instrument=Instrument(end_to_end_db=end_to_end_db),
-)
 
-project.build_from_files(audio_files)
+if (json:=(project_folder/'project.json')).exists():
+    project = Project.from_json(json)
+else:
+    project = Project(
+        folder=project_folder,
+        strptime_format="%y%m%d_%H%M%S",
+        timezone="UTC",
+        instrument=Instrument(end_to_end_db=end_to_end_db),
+    )
+    project.build_from_files(audio_files)
 
 #%%
 from osekit.public.transform import Transform, OutputType
@@ -45,16 +47,15 @@ import pandas as pd
 start_campaign = pd.Timestamp('2026-02-10 06:10:00', tz='UTC')
 end_campaign = pd.Timestamp('2026-02-18 23:00:00', tz='UTC')
 
-fs = 500
-
+# fs = 500
+fs = 96e3
 reshape_audio = Transform(
     output_type = OutputType.AUDIO,
     begin=start_campaign,
     end=end_campaign,
-    data_duration=pd.Timedelta(10,unit='min'),
-    sample_rate=fs, # Sample rate of the new audio files
+    data_duration=pd.Timedelta(1,unit='min'),
     normalization=Normalization.DC_REJECT,
-    name="resampled_10min_audio",
+    name="resampled_1min_audio",
 )
 
 project.run(transform=reshape_audio)
