@@ -151,28 +151,42 @@ def get_nav_noise(
     """
     assert ascent or descent, "Au moins un parmi ascent / descent doit être True"
 
+    nav = nav.sort_values("Timestamp").copy()
+
     states = []
     if ascent:
         states.append("Going up")
     if descent:
         states.append("Going down")
 
-    quiet_nav = nav[nav["NavState"].isin(states) & (nav["Depth"] < -depth_lim)].copy()
+    # Identify valid rows
+    valid = (
+        nav["NavState"].isin(states)
+        & (nav["Depth"] < -depth_lim)
+    )
 
-    # un changement d'état entre deux lignes consécutives = nouvel épisode
-    shift_mask = quiet_nav["NavState"] != quiet_nav["NavState"].shift()
-    quiet_nav = quiet_nav.assign(episode_id=shift_mask.cumsum())
+    # Start a new episode when validity changes, or the navigation state changes
+    state_change = nav["NavState"] != nav["NavState"].shift()
+    validity_change = valid != valid.shift()
+
+    episode_start = state_change | validity_change
+    episode_id = episode_start.cumsum()
+
+    # Keep only valid rows and attach their episode IDs
+    quiet_nav = nav.loc[valid].copy()
+    quiet_nav["episode_id"] = episode_id.loc[valid]
 
     grouped = quiet_nav.groupby("episode_id")["Timestamp"]
     episode_ends = grouped.last()
     episode_starts = grouped.first()
 
-    return pd.DataFrame(
-        {
-            INTERVAL_COLUMNS[0]: episode_ends.iloc[:-1].reset_index(drop=True),
-            INTERVAL_COLUMNS[1]: episode_starts.iloc[1:].reset_index(drop=True),
-        },
-    )
+    interval_starts = episode_ends.iloc[:-1].reset_index(drop=True)
+    interval_ends = episode_starts.iloc[1:].reset_index(drop=True)
+
+    return pd.DataFrame({
+        INTERVAL_COLUMNS[0]: interval_starts,
+        INTERVAL_COLUMNS[1]: interval_ends,
+    })
 
 
 def delay_noise_intervals(
