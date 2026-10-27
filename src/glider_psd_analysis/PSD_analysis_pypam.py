@@ -13,7 +13,7 @@ calib_file = Path(r"C:\Users\bremonga\AppData\Local\Temp\bremonga\mcrCache9.9\MA
 audio_folder = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\data\audio\1000_1min_audios_clean_96kHz")
 # audio_folder = Path(r"/audio/data/audio/1min_audio_cleaned_96kHz_2026")
 
-output_folder = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\Resultats_PyPAM")
+output_folder = Path(r"/audio/Resultats_PyPAM")
 output_folder.mkdir(parents=True, exist_ok=True)
 #%%
 # Paramètres d'analyse
@@ -66,17 +66,18 @@ psd_hmb = asa.hybrid_millidecade_bands(
 )
 #
 # psd_hmb = psd_hmb.where(psd_hmb.frequency_bins > 1, drop=True)
+pypam.plots.plot_spectrum_median(
+    psd_hmb, data_var="millidecade_bands", frequency_coord="frequency_bins"
+)
 
 psd_hmb = psd_hmb.assign_coords(
     datetime=pd.to_datetime(
         psd_hmb["datetime"].values, utc=True
     ).tz_localize(None)
 )
-pypam.plots.plot_spectrum_median(
-    psd_hmb, data_var="millidecade_bands", frequency_coord="frequency_bins"
-)
+
 # Sauvegarde
-psd_hmb.to_netcdf(output_folder / "PSD_hmd_1000_audio_test_ascent_only.nc")
+psd_hmb.to_netcdf(output_folder / "PSD_hmd_all_audio_test_ascent_only.nc")
 # psd_hmb.to_netcdf(output_folder / "PSD_hmd_full_campagn26.nc")
 
 #%%
