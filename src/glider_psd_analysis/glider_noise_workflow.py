@@ -238,17 +238,42 @@ def get_nav_noise(
     """
     assert ascent or descent, "Au moins un parmi ascent / descent doit être True"
 
-    nav = nav.sort_values("Timestamp").copy()
-
+    nav_episodes = get_nav_episodes(nav, depth_lim=depth_lim,)
     states = []
     if ascent:
         states.append("Going up")
     if descent:
         states.append("Going down")
 
+    nav_episodes = nav_episodes.loc[nav_episodes["Navstate"].isin(states)].copy()
+
+    interval_starts = nav_episodes[INTERVAL_COLUMNS[1]].iloc[:-1].reset_index(drop=True)
+    interval_ends = nav_episodes[INTERVAL_COLUMNS[1]].reset_index(drop=True)
+
+    return pd.DataFrame({
+        INTERVAL_COLUMNS[0]: interval_starts,
+        INTERVAL_COLUMNS[1]: interval_ends,
+    })
+
+def get_nav_episodes(
+    nav: pd.DataFrame,
+    depth_lim: float = 50,
+) -> pd.DataFrame:
+    """Distinction des épidsode de navigation valide (going up / going down et < depth_lim)
+
+    Parameters
+    ----------
+    nav: pd.DataFrame
+        Paramètres de navigation (colonnes Timestamp, NavState, Depth).
+    depth_lim: float
+        Profondeur limite (m) : seuls les épisodes plus profonds sont retenus.
+
+    """
+    nav = nav.sort_values("Timestamp").copy()
+
     # Identify valid rows
     valid = (
-        nav["NavState"].isin(states)
+        nav["NavState"].isin(["Going up","Going down"])
         & (nav["Depth"] < -depth_lim)
     )
 
@@ -257,24 +282,20 @@ def get_nav_noise(
     validity_change = valid != valid.shift()
 
     episode_start = state_change | validity_change
-    episode_id = episode_start.cumsum()
 
     # Keep only valid rows and attach their episode IDs
     quiet_nav = nav.loc[valid].copy()
-    quiet_nav["episode_id"] = episode_id.loc[valid]
+    episode_id = episode_start.loc[valid].cumsum()
+    quiet_nav["episode_id"] = episode_id
 
-    grouped = quiet_nav.groupby("episode_id")["Timestamp"]
+    grouped = quiet_nav.groupby("episode_id").loc["Timestamp","NavState"]
     episode_ends = grouped.last()
     episode_starts = grouped.first()
 
-    interval_starts = episode_ends.iloc[:-1].reset_index(drop=True)
-    interval_ends = episode_starts.iloc[1:].reset_index(drop=True)
-
     return pd.DataFrame({
-        INTERVAL_COLUMNS[0]: interval_starts,
-        INTERVAL_COLUMNS[1]: interval_ends,
+        INTERVAL_COLUMNS[0]: episode_starts,
+        INTERVAL_COLUMNS[1]: episode_ends,
     })
-
 
 def delay_noise_intervals(
     noise_intervals_: pd.DataFrame,
