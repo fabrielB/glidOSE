@@ -9,17 +9,20 @@
     6. (optionnel) Analyse spectrale : welch, spectrogrammes, matrices npz.
 
 Utilisation (PyCharm, mode cellule) : exécuter la cellule des imports/fonctions,
-modifier la cellule PARAMÈTRES, puis exécuter `run(cfg)`.
+modifier la cellule PARAMÈTRES, puis exécuter run_osekit_cfg(cfg) ou run_pypam_psd_analysis(cfg) au besoin.
 """
 
 # %%
 from __future__ import annotations
+from collections.abc import Sequence
 
 from dataclasses import dataclass, field
+from os import mkdir
 from pathlib import Path
 from functools import cached_property
 
 import matplotlib as mpl
+mpl.use("TkAgg")
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 import numpy as np
@@ -41,6 +44,7 @@ from osekit.utils.audio import Normalization
 
 import pyhydrophone as pyhy
 import pypam
+import xarray as xr
 
 INTERVAL_COLUMNS = ["Beginning timestamps", "End timestamps"]
 
@@ -65,10 +69,18 @@ class WorkflowConfig:
     # None -> début/fin déduits des fichiers audio (sinon Timestamps tz-aware)
     begin: pd.Timestamp | None = None
     end: pd.Timestamp | None = None
+    campain_year: int = 2026
 
     # --- Calibration (dB re 1V/µPa, tension pleine échelle de l'ADC en V) ---
-    sensitivity_db: float = -174.7
+    sensitivity_db: float = -200.2
+    preamp_gain: float = 25.5
     adc_voltage: float = 2.5
+    freq_calibration_max_hz: float | None = 100.0  # fréquence max jusqu'a laquelle la calibration fréquentielle est
+                                                   # appliquée, None -> correction sur toute la bande.
+    # Remarque : la sensibilité renseignée dans Trac correspond à la somme de la sensibilité de l'hydrophone et du preamp
+    # pour pouvoir utiliser les données dans pypam il a fallu séparer les deux données pour faire correspondre la valeur de
+    # sensitivity_db avec la valeur du régime établi qu'on peut trouver en traçant la courbe des data renseignés dans le
+    # fichier calibration_file.
 
     # --- Rééchantillonnage / sous-ensemble ---
     resample_fs: float | None = None  # None -> pas de rééchantillonnage
@@ -81,7 +93,7 @@ class WorkflowConfig:
     noise_history_csv: Path | None = None
     nav_depth_limit: float = 100.0  # m
     nav_ascent: bool = True
-    nav_descent: bool = False
+    nav_descent: bool = True
     pilot_delay_s: float = 6.0
     pilot_min_duration_s: float = 10.0
     min_populated_ratio: float = 0.9  # data gardées si ratio non-vide > seuil
@@ -135,6 +147,11 @@ class WorkflowConfig:
         return sample_rate
 
     @property
+    def navstate(self):
+        return "all" if all([self.nav_ascent, self.nav_descent]) or self.nav_csv is None \
+            else "ascent" if self.nav_ascent else "descent"
+
+    @property
     def output_fs(self) -> float:
         """Fréquence d'échantillonnage des audios exportés."""
         return self.resample_fs if self.resample_fs is not None else self.raw_fs
@@ -149,7 +166,32 @@ class WorkflowConfig:
 
     @property
     def end_to_end_db(self) -> float:
-        return 20 * np.log10(self.adc_voltage) - self.sensitivity_db
+        return 20 * np.log10(self.adc_voltage) - (self.sensitivity_db + self.preamp_gain)
+    @property
+    def get_phase_tag(self) -> str:
+        """Préfixe `n_audio` : identifiant de phase utilisable dans un nom de fichier.
+
+        - dates begin/end si renseignées (format sans ':' ni espace, interdits sous Windows) ;
+        - indices first/last si un sous-ensemble est demandé (relatifs au dataset nettoyé).
+        Chaîne vide si rien n'est renseigné.
+        """
+        parts = []
+
+        if self.begin is not None or self.end is not None:
+            begin = (
+                "start"
+                if self.begin is None
+                else f"{pd.Timestamp(self.begin):%Y%m%dT%H%M%S}"
+            )
+            end = "end" if self.end is None else f"{pd.Timestamp(self.end):%Y%m%dT%H%M%S}"
+            parts.append(f"{begin}-{end}")
+
+        if self.first is not None or self.last is not None:
+            first = 0 if self.first is None else self.first
+            last = "end" if self.last is None else self.last
+            parts.append(f"idx{first}-{last}")
+
+        return "_".join(parts)
 
 
 # %%
@@ -414,7 +456,92 @@ def build_spectro_dataset(ads: AudioDataset, cfg: WorkflowConfig) -> SpectroData
         scale_to="psd",
     )
     return SpectroDataset.from_audio_dataset(audio_dataset=ads, fft=sft)
+#%%
+######################## CALIBRATION FREQUENTIELLE ########################
 
+def apply_frequency_calibration(
+    psd: xr.Dataset,
+    hydrophone,
+    data_vars: Sequence[str] = ("millidecade_bands",),
+    frequency_coord: str = "frequency_bins",
+    max_frequency: float | None = 100.0,
+) -> xr.Dataset:
+    """Ajoute l'incrément de calibration fréquentielle (en dB) aux PSD en bandes.
+
+    L'incrément est évalué à la fréquence de chaque bande (`frequency_coord`).
+    En dessous de ~455 Hz, les bandes hybrides font 1 Hz de large
+    (Martin et al., 2021, JASA Express Lett. 1(1), 011203) : l'évaluer au centre
+    de la bande est alors une bonne approximation si la courbe de calibration varie
+    peu sur 1 Hz.
+
+    Parameters
+    ----------
+    psd: xr.Dataset
+        Résultat de `asa.hybrid_millidecade_bands(db=True, ...)`.
+    hydrophone:
+        Objet pyhydrophone créé avec le fichier de calibration
+        (sensibilité de l'hydrophone et gain du préampli renseignés séparément).
+    data_vars: Sequence[str]
+        Variables de `psd` à corriger (ajoutez-y les variables de percentiles
+        si vous en calculez : même gain additif, car il est constant dans le temps).
+    frequency_coord: str
+        Nom de la coordonnée fréquentielle (centres des bandes).
+    max_frequency: float | None
+        Fréquence (Hz) au-dessus de laquelle aucune correction n'est appliquée.
+        None -> correction sur toute la bande.
+
+    Returns
+    -------
+    xr.Dataset
+        Nouveau Dataset (l'original n'est pas modifié).
+    """
+    freqs = np.asarray(psd[frequency_coord].to_numpy(), dtype=float)
+
+    increment = np.zeros_like(freqs)
+    to_correct = (
+        np.ones_like(freqs, dtype=bool) if max_frequency is None else freqs <= max_frequency
+    )
+    if to_correct.any():
+        cal_freqs = hydrophone.freq_cal["frequency"]
+        outside = (freqs[to_correct] < cal_freqs.min()) | (freqs[to_correct] > cal_freqs.max())
+        if outside.any():
+            bad = freqs[to_correct][outside]
+            msg = (
+                f"{bad.size} bande(s) ({bad.min():g}-{bad.max():g} Hz) hors de la plage du "
+                f"fichier de calibration ({cal_freqs.min():g}-{cal_freqs.max():g} Hz) : "
+                "freq_cal_inc renverrait 0 sans avertissement."
+            )
+            raise ValueError(msg)
+        increment[to_correct] = np.asarray(
+            hydrophone.freq_cal_inc(freqs[to_correct])["inc_value"],
+            dtype=float,
+        )
+
+    # if np.isnan(increment).any():
+    #     bad = freqs[np.isnan(increment)]
+    #     msg = (
+    #         f"Incrément de calibration NaN pour {bad.size} bande(s) "
+    #         f"({bad.min():g}-{bad.max():g} Hz) : fréquences hors du fichier de calibration ?"
+    #     )
+    #     raise ValueError(msg)
+
+    # DataArray indexé par la coordonnée fréquentielle : xarray aligne et diffuse
+    # sur les autres dimensions (id, ...), contrairement à un tableau numpy brut.
+    increment_da = xr.DataArray(
+        increment,
+        coords={frequency_coord: psd[frequency_coord]},
+        dims=frequency_coord,
+    )
+
+    out = psd.copy()
+    with xr.set_options(keep_attrs=True):
+        for var in data_vars:
+            out[var] = psd[var] + increment_da
+
+    out.attrs["frequency_calibration"] = (
+        "applied" if max_frequency is None else f"applied up to {max_frequency:g} Hz"
+    )
+    return out
 #%%
 ######################## PLOTS ########################
 
@@ -440,45 +567,95 @@ def plot_spectro(sds: SpectroDataset,
 #         return
     # to be continued....
 
-# %%
-######################## EXPORTS ########################
+# %% ######################## EXPORTS ########################
+
+def get_output_folder_name(
+        cfg: WorkflowConfig,
+        audio: bool = False,
+        welch: bool = False,
+        spectrum: bool = False,
+        spectrogram: bool = False,
+        psd_pypam: bool = False,
+) -> Path:
+    """Nom de dossier des data (audios, psd, spectrogrammes) nettoyés."""
+
+    assert any([audio, welch, spectrum, spectrogram, psd_pypam]), (
+        "At least one of the parameter (audio, welch, spectrum, spectrogram, psd_pypam) should be True."
+    )
+
+    minutes = int(cfg.data_duration.total_seconds() // 60)
+    n_audio = cfg.get_phase_tag
+    fs = f"{cfg.output_fs / 1e3:g}kHz"
+
+    def name(kind: str) -> str:
+        """Même structure pour tous les dossiers ; `n_audio` vide est ignoré."""
+        return "_".join(
+            part
+            for part in (
+                n_audio,
+                f"{minutes}min",
+                kind,
+                fs,
+                cfg.navstate,
+                str(cfg.campain_year),
+            )
+            if part
+        )
+
+    root = Path(cfg.output_dir)
+
+    if audio:
+        return root / "data" / "audio" / name("CleanAudio")
+    if psd_pypam:
+        out = root / "Resultats_PyPAM" / name("CleanAudio")
+        out.mkdir(parents=True, exist_ok=True)
+        return out
+    if welch:
+        return root / "processed" / name("welch")
+    if spectrum:
+        return root / "processed" / name("spectrum")
+    if spectrogram:
+        return root / "processed" / name("spectrogram")
+
+
 def export_outputs(
     ads: AudioDataset,
     sds: SpectroDataset | None,
     cfg: WorkflowConfig,
 ) -> None:
     """Écrit les audios reshapés et les sorties spectrales si demandés."""
-    out = Path(cfg.output_dir)
 
     # link=False : les sorties spectrales sont calculées depuis les données en mémoire
     # (flottantes), pas depuis les wav relus (PCM 16 bits par défaut).
     if cfg.audio_export:
-        ads.write(folder=out / f"data/audio/{int(cfg.data_duration.total_seconds()/60)}min_clean_audio_{int(cfg.raw_fs / 1e3)}kHz", subtype=cfg.audio_subtype, link=False)
+        ads.write(folder=get_output_folder_name(cfg,audio=cfg.audio_export), subtype=cfg.audio_subtype, link=False)
 
     if sds is None:
         return
 
-    spectrum_folder = out / "processed/spectrum"
-    spectrogram_folder = out / "processed/spectrogram"
-
     if cfg.spectrum and cfg.spectrogram:
+        spectrogram_folder = get_output_folder_name(cfg, spectrogram=cfg.spectrogram)
+        spectrum_folder = get_output_folder_name(cfg, spectrogram=cfg.spectrum)
         # Sx calculé une seule fois pour les deux sorties
         sds.save_all(
             spectrum_folder=spectrum_folder,
             spectrogram_folder=spectrogram_folder,
         )
     elif cfg.spectrogram:
+        spectrogram_folder = get_output_folder_name(cfg, spectrogram=cfg.spectrogram)
         sds.save_spectrogram(folder=spectrogram_folder)
     elif cfg.spectrum:
+        spectrum_folder = get_output_folder_name(cfg, spectrogram=cfg.spectrum)
         sds.write(folder=spectrum_folder)
 
     if cfg.welch:
-        sds.write_welch(folder=out / f"processed/{ads.data_duration}min_welch_{ads.sample_rate}")
+        welch_folder = get_output_folder_name(cfg, welch=cfg.welch)
+        sds.write_welch(folder=welch_folder)
 
 
 # %%
 ######################## WORKFLOW ########################
-def run_osekit_cfg(cfg: WorkflowConfig) -> tuple[AudioDataset, SpectroDataset | None]:
+def run_osekit_cfg(cfg: WorkflowConfig) -> tuple[AudioDataset, SpectroDataset | None, str]:
     """Exécute le workflow de filtrage des audios de la campagne avec Osekit en se basant sur les paramètres de 'cfg'."""
     mpl.use("TkAgg")
 
@@ -497,7 +674,7 @@ def run_osekit_cfg(cfg: WorkflowConfig) -> tuple[AudioDataset, SpectroDataset | 
     export_outputs(ads, sds, cfg)
     plot_spectro(sds=sds, cfg=cfg)
     # plot_psd(sds=sds, cfg=cfg) ## decommenter lorsque la fonction plot_psd() sera complétée.
-    return ads, sds
+    return ads, sds, cfg.get_phase_tag
 
 def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     """
@@ -507,11 +684,13 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     binsize = cfg.data_duration.total_seconds()
     nfft = cfg.nfft
     fft_overlap = cfg.overlap
+    bin_overlap = cfg.bin_overlap
+    # Dossier input
+    audio_folder = get_output_folder_name(cfg,audio=True)
+    output_folder = get_output_folder_name(cfg,psd_pypam=True)
 
-    # Dossier input et output
-    audio_folder = Path(cfg.output_dir) / f"data/audio/{int(cfg.data_duration.total_seconds()/60)}min_clean_audio_{int(cfg.output_fs/1e3)}kHz"
-    output_folder = Path(cfg.output_dir) / "Resultats_PyPAM"
-    output_folder.mkdir(parents=True, exist_ok=True)
+    if not audio_folder.exists():
+        raise FileNotFoundError(f"Audio folder {audio_folder} not found")
 
     # Déclarer le capteur
     hydrophone = pyhy.porpoise.Porpoise(
@@ -519,8 +698,8 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
         model="SN 348",
         serial_number=4,
         sensitivity=cfg.sensitivity_db,   # en dB re 1 V/µPa
-        preamp_gain=0.0,
-        Vpp=5.0,              # tension crête-à-crête de référence de l'ADC
+        preamp_gain=cfg.preamp_gain,
+        Vpp=cfg.adc_voltage*2,              # tension crête-à-crête de référence de l'ADC
         string_format="%Y_%m_%d_%H_%M_%S_%f%z",
         calibration_file=cfg.calibration_file,
     )
@@ -532,7 +711,7 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
         extension=".wav",
         include_dirs=False,
         binsize=binsize,
-        bin_overlap=0,
+        bin_overlap=bin_overlap,
         nfft=nfft,
         fft_overlap=fft_overlap,
         timezone="UTC",
@@ -546,6 +725,17 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
         method="density",
         band=cfg.bandwidth if cfg.bandwidth is not None else [1,cfg.output_fs/2],
     )
+    if cfg.calibration_file is not None:
+        psd_hmb = apply_frequency_calibration(
+            psd=psd_hmb,
+            data_vars=('millidecade_bands','percentiles'),
+            hydrophone=hydrophone,
+            max_frequency=cfg.freq_calibration_max_hz,
+        )
+        print(f"Calibration fréquentielle appliquée jusqu'a {cfg.freq_calibration_max_hz} Hz.")
+    else:
+        print("Calibration fréquentielle non appliquée (pas de fichier de calibration).")
+
     psd_hmb = psd_hmb.assign_coords(
         datetime=pd.to_datetime(
             psd_hmb["datetime"].values, utc=True
@@ -553,36 +743,44 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     )
 
     # Sauvegarde et plot de la médiane
-    pypam.plots.plot_spectrum_median(
-        psd_hmb, data_var="millidecade_bands", frequency_coord="frequency_bins"
-    )
-    psd_hmb.to_netcdf(output_folder / "PSD_hmd_all_audio_ascent26.nc")
+    # pypam.plots.plot_spectrum_median(
+    #     psd_hmb, data_var="millidecade_bands", frequency_coord="frequency_bins"
+    # )
+    psd_hmb.to_netcdf(output_folder / f"PSD_hmd_{nfft}nfft_{fft_overlap}overlap.nc")
+
 
 # %%
 ######################## PARAMÈTRES (à modifier) ########################
-cfg_ = WorkflowConfig(
-    audio_dir=Path(
-        r"L:\acoustock\Bioacoustique\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026"
-        r"\APRES_MISSION\ACOUSTIQUE\Data",
-    ),
-    output_dir=Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio"),
-    calibration_file=Path(
-        r"C:\Users\bremonga\AppData\Local\Temp\bremonga\mcrCache9.9\MANTA_0\MANTA"
-        r"\calibrationinformation\hydrophones\GTI\GTI_M36_V0.csv",
-    ),
+# Phases de la campagne : (début, fin), en UTC
+PHASES = [
+    ("2026-02-10 06:10:00", "2026-02-12 05:45:00"),
+    ("2026-02-12 05:45:00", "2026-02-13 00:15:00"),
+    ("2026-02-13 00:15:00", "2026-02-15 12:25:00"),
+    ("2026-02-15 12:25:00", "2026-02-16 19:30:00"),
+    ("2026-02-16 19:30:00", "2026-02-17 17:25:00"),
+    ("2026-02-17 17:25:00", "2026-02-18 23:00:00"),
+]
+
+MISSION_DIR = Path(
+    r"L:\acoustock\Bioacoustique\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026",
+)
+PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
+
+
+
+# Paramètres communs à toutes les configs
+common = dict(
+    audio_dir=MISSION_DIR / "APRES_MISSION" / "ACOUSTIQUE" / "Data",
+    output_dir=PROJECT_DIR / "audio",
+    calibration_file=PROJECT_DIR / "audio" / "GTI_M36_V0.csv",
     # exclusion du bruit (None pour désactiver)
-    nav_csv=Path(
-        r"L:\acoustock\Bioacoustique\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026"
-        r"\APRES_MISSION\NAV\nav26.csv",
-    ),
-    noise_history_csv=Path(
-        r"L:\acoustock\Bioacoustique\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026"
-        r"\APRES_MISSION\NAV\seaexplorer_noise_history.csv",
-    ),
-    begin=pd.Timestamp("2026-02-10 06:10:00", tz="UTC"),
-    end=pd.Timestamp("2026-02-18 23:00:00", tz="UTC"),
+    nav_csv=MISSION_DIR / "APRES_MISSION" / "NAV" / "nav26.csv",
+    noise_history_csv=MISSION_DIR / "APRES_MISSION" / "NAV" / "seaexplorer_noise_history.csv",
     resample_fs=None,  # ex. 2000 pour rééchantillonner à 2 kHz
     dc_subtract=True,
+    sensitivity_db=-200.2,  # hydrophone seul
+    preamp_gain=25.5,
+    freq_calibration_max_hz=60,
     first=None,
     last=None,  # None, None pour tout traiter
     welch=False,
@@ -590,25 +788,127 @@ cfg_ = WorkflowConfig(
     spectrum=False,
     audio_export=True,
     plot_spectrogram=False,
-    # start_plot=15,
-    # stop_plot=20
 )
+
+cfgs = [
+    WorkflowConfig(
+        **common,
+        begin=pd.Timestamp(begin, tz="UTC"),
+        end=pd.Timestamp(end, tz="UTC"),
+        nav_ascent=ascent,
+        nav_descent=descent,
+    )
+    for i, (begin, end) in enumerate(PHASES)
+    for ascent, descent in [(True, False), (False, True)]
+]
 
 # %%
 if __name__ == "__main__":
-    # ads, sds = run_osekit_cfg(cfg)
-    run_pypam_psd_analysis(cfg_)
-    # workflow pypam à intégrer dans le workflow (temporairement ici...)
+    # phase_tags = []
+    # for run_cfg in cfgs:  # PAS `config` : ce nom est celui du module osekit.config
+    #     ads, sds, phase_tag = run_osekit_cfg(run_cfg)
+    #     run_pypam_psd_analysis(run_cfg)
+    #     phase_tags.append(phase_tag)
+    phase_tags = ["20260210T061000-20260212T054500",
+                  "20260212T054500-20260213T001500",
+                  "20260213T001500-20260215T122500",
+                  "20260215T122500-20260216T193000",
+                  "20260216T193000-20260217T172500",
+                  "20260217T172500-20260218T230000",
+                  ]
+    ### plots ###
+    from scipy.signal import find_peaks
+    # # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\100_1min_CleanAudio_96kHz_ascent_2026\PSD_hmd_480000nfft_0.5overlap.nc")
+    # # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\PSD_hmd_all_audio_test_ascent_only.nc")
+    # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\1000_1min_CleanAudio_96kHz_descent_2026\PSD_hmd_480000nfft_0.5overlap.nc")
+    fig1, axs1 = plt.subplots(2,3, constrained_layout=True)
+    axs1=axs1.flatten()
+    # fig2, axs2 = plt.subplots(2,3, constrained_layout=True)
+    # axs2=axs2.flatten()
 
+    fig1.supxlabel("Frequency [Hz]")
+    fig1.supylabel("SPL [$dB re 1uPa^2/Hz$]")
+    for p, t_interval in enumerate(PHASES):
+        for state in ("ascent","descent"):
+            psd_hmd = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM" + f"/{phase_tags[p]}_1min_CleanAudio_96kHz_{state}_2026/PSD_hmd_480000nfft_0.5overlap.nc")
+            pypam.plots.plot_spectrum_median(
+                psd_hmd,
+                ax=axs1[p],
+                show=False,
+                log=True,
+                data_var="millidecade_bands",
+                frequency_coord="frequency_bins"
+            )
+            # plot peaks for descent only
+            n_pks = 4 # number of peaks to detect
+            if state == "descent":
+                f_pks, _ = find_peaks(psd_hmd["millidecade_bands"].median(dim='id'),distance=10)
+                axs1[p].scatter(psd_hmd["frequency"][f_pks[:n_pks]].values,
+                           psd_hmd["millidecade_bands"].median(dim='id')[f_pks[:n_pks]].values, color="red")
+                for f_id in f_pks[:n_pks]:
+                    axs1[p].text(x=psd_hmd["frequency"][f_id],
+                            y=psd_hmd["millidecade_bands"].median(dim='id')[f_id]+2,
+                            s=f"{float(psd_hmd['frequency'][f_id].values):g} Hz",)
 
-    # import xarray
+        axs1[p].set_title(f"PHASE {p+1}")
+        axs1[p].set_xlim(2.5,1000)
+        axs1[p].set_ylim(60,140)
+        axs1[p].set_ylabel(None)
+        axs1[p].set_xlabel(None)
+        ax = axs1[p]
+        ax.set_axisbelow(True)
+        ax.grid(
+            True,
+            which="major",
+            axis="both",
+            color="gray",
+            linestyle="--",
+            linewidth=0.7,
+            alpha=0.7
+        )
+        ax.grid(
+            True,
+            which="minor",
+            axis="x",
+            color="gray",
+            linestyle=":",
+            linewidth=0.5,
+            alpha=0.3
+        )            # percentiles = [10, 50, 90]
+            # spd = pypam.utils.compute_spd(
+            #     psd_hmd, data_var="millidecade_bands", percentiles=percentiles, h=0.5,
+            # )
+            # pypam.plots.plot_spd(spd,
+            #                      ax=axs2[p],
+            #                      show=False)
+    plt.show()
+
+    # # Plot PSD median with peaks detection
     #
-    # psd_hmb_campagne26 = xarray.open_dataset(r".\audio\Resultats_PyPAM\PSD_hmd_all_audio_test_ascent_only.nc")
-    # # Plot the SPD with percentiles
-    # percentiles = [10, 50, 90]
-    # spd = pypam.utils.compute_spd(
-    #     psd_hmb_campagne26, data_var="millidecade_bands", percentiles=percentiles, h=0.5,
+    # f_pks, _ = find_peaks(psd_hmb_data["millidecade_bands"].median(dim='id'),distance=10)
+    # fig, ax = plt.subplots()
+    # pypam.plots.plot_spectrum_median(
+    #     psd_hmb_data,
+    #     ax=ax,
+    #     show=False,
+    #     log=False,
+    #     data_var="millidecade_bands",
+    #     frequency_coord="frequency_bins"
     # )
-    # pypam.plots.plot_spd(spd)
+    # ax.scatter(psd_hmb_data["frequency"][f_pks[:7]].values, psd_hmb_data["millidecade_bands"].median(dim='id')[f_pks[:7]].values, color="red")
+    # for f_id in f_pks[:7]:
+    #     ax.text(x=psd_hmb_data["frequency"][f_id],
+    #             y=psd_hmb_data["millidecade_bands"].median(dim='id')[f_id]+2,
+    #             s=f"{float(psd_hmb_data['frequency'][f_id].values):g} Hz",)
+    # ax.set_xlim(0,200)
+    # ax.grid(True)
+    # plt.show()
+    #
+    # # Plot the SPD with percentiles
+    # # percentiles = [10, 50, 90]
+    # spd = pypam.utils.compute_spd(
+    #     psd_hmb_data, data_var="millidecade_bands", percentiles=percentiles, h=0.5,
+    # )
+    # #
+    # # pypam.plots.plot_spd(spd)
 
-    # psd_hmb.to_netcdf(output_folder / "PSD_hmd_full_campagn26.nc")
