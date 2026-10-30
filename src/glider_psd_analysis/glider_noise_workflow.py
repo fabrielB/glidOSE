@@ -245,15 +245,15 @@ def get_nav_noise(
     if descent:
         states.append("Going down")
 
-    nav_episodes = nav_episodes.loc[nav_episodes["Navstate"].isin(states)].copy()
+    nav_episodes = nav_episodes.loc[nav_episodes["NavState"].isin(states)].copy()
 
     interval_starts = nav_episodes[INTERVAL_COLUMNS[1]].iloc[:-1].reset_index(drop=True)
-    interval_ends = nav_episodes[INTERVAL_COLUMNS[1]].reset_index(drop=True)
-
-    return pd.DataFrame({
+    interval_ends = nav_episodes[INTERVAL_COLUMNS[0]].iloc[1:].reset_index(drop=True)
+    nav_noise = pd.DataFrame({
         INTERVAL_COLUMNS[0]: interval_starts,
         INTERVAL_COLUMNS[1]: interval_ends,
     })
+    return nav_noise
 
 def get_nav_episodes(
     nav: pd.DataFrame,
@@ -288,14 +288,11 @@ def get_nav_episodes(
     episode_id = episode_start.loc[valid].cumsum()
     quiet_nav["episode_id"] = episode_id
 
-    grouped = quiet_nav.groupby("episode_id").loc["Timestamp","NavState"]
-    episode_ends = grouped.last()
-    episode_starts = grouped.first()
+    grouped = quiet_nav.groupby("episode_id")[["Timestamp","NavState"]]
+    episode_ends = grouped.last().rename(columns={'Timestamp':INTERVAL_COLUMNS[1]})
+    episode_starts = grouped.first().rename(columns={'Timestamp':INTERVAL_COLUMNS[0]})
 
-    return pd.DataFrame({
-        INTERVAL_COLUMNS[0]: episode_starts,
-        INTERVAL_COLUMNS[1]: episode_ends,
-    })
+    return pd.concat([episode_starts[INTERVAL_COLUMNS[0]], episode_ends], axis=1)
 
 def delay_noise_intervals(
     noise_intervals_: pd.DataFrame,
