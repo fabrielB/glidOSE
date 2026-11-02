@@ -46,6 +46,8 @@ import pyhydrophone as pyhy
 import pypam
 import xarray as xr
 
+from src.glider_psd_analysis.nav_analysis import compute_stw, vertical_velocity
+
 INTERVAL_COLUMNS = ["Beginning timestamps", "End timestamps"]
 
 
@@ -94,8 +96,10 @@ class WorkflowConfig:
     nav_depth_limit: float = 100.0  # m
     nav_ascent: bool = True
     nav_descent: bool = True
+    speed_interval: list[float] | None = None
     pilot_delay_s: float = 6.0
-    pilot_min_duration_s: float = 10.0
+    min_duration_s: float | None = None
+    pilot_noise_min_duration_s: float = 10.0
     min_populated_ratio: float = 0.9  # data gardées si ratio non-vide > seuil
     normalization: Normalization = Normalization.RAW
 
@@ -224,6 +228,7 @@ def get_nav_noise(
     depth_lim: float = 50,
     descent: bool = True,
     ascent: bool = True,
+    speed_interval: list | None = None,
 ) -> pd.DataFrame:
     """Intervalles situés ENTRE deux épisodes consécutifs de montée / descente.
 
@@ -238,7 +243,7 @@ def get_nav_noise(
     """
     assert ascent or descent, "Au moins un parmi ascent / descent doit être True"
 
-    nav_episodes = get_nav_episodes(nav, depth_lim=depth_lim,)
+    nav_episodes = get_nav_episodes(nav, depth_lim=depth_lim)
     states = []
     if ascent:
         states.append("Going up")
@@ -246,7 +251,9 @@ def get_nav_noise(
         states.append("Going down")
 
     nav_episodes = nav_episodes.loc[nav_episodes["NavState"].isin(states)].copy()
-
+    if speed_interval is not None:
+        nav_episodes = nav_episodes.loc[(nav_episodes["Average STW"]<speed_interval[1]) &
+                                        (nav_episodes["Average STW"]>speed_interval[0])]
     interval_starts = nav_episodes[INTERVAL_COLUMNS[1]].iloc[:-1].reset_index(drop=True)
     interval_ends = nav_episodes[INTERVAL_COLUMNS[0]].iloc[1:].reset_index(drop=True)
     nav_noise = pd.DataFrame({
@@ -258,6 +265,7 @@ def get_nav_noise(
 def get_nav_episodes(
     nav: pd.DataFrame,
     depth_lim: float = 50,
+    min_duration_s: float | None = None,
 ) -> pd.DataFrame:
     """Distinction des épidsode de navigation valide (going up / going down et < depth_lim)
 
@@ -291,8 +299,35 @@ def get_nav_episodes(
     grouped = quiet_nav.groupby("episode_id")[["Timestamp","NavState"]]
     episode_ends = grouped.last().rename(columns={'Timestamp':INTERVAL_COLUMNS[1]})
     episode_starts = grouped.first().rename(columns={'Timestamp':INTERVAL_COLUMNS[0]})
+    nav_episodes = pd.concat([episode_starts[INTERVAL_COLUMNS[0]], episode_ends], axis=1)
+    # Retirer les épisodes de durée jugée trop courte(<min_duration_s).
+    if min_duration_s is None:
+        min_duration_s = nav["Timestamp"].diff().dt.total_seconds().min()
 
-    return pd.concat([episode_starts[INTERVAL_COLUMNS[0]], episode_ends], axis=1)
+    duration_s = (
+            nav_episodes[INTERVAL_COLUMNS[1]]
+            - nav_episodes[INTERVAL_COLUMNS[0]]
+    ).dt.total_seconds()
+
+    nav_episodes = nav_episodes.loc[
+        duration_s > min_duration_s
+        ].reset_index(drop=True)
+
+    return get_episode_stw(nav, nav_episodes)
+
+def get_episode_stw(nav: pd.DataFrame, nav_ep: pd.DataFrame, depth_lim=50) -> pd.DataFrame:
+    # TODO verfier qu'il n'y a pas de problème de modification du dataframe en mémoire (objet mutable etc...)
+    nav = nav.sort_values("Timestamp").copy()
+    mean_stw = []
+    for i in range(nav_ep.shape[0]):
+        begin = nav_ep[INTERVAL_COLUMNS[0]].iloc[i]
+        end = nav_ep[INTERVAL_COLUMNS[1]].iloc[i]
+        stw_ep = compute_stw(nav[(begin < nav["Timestamp"]) & (nav["Timestamp"] < end)])
+        mean_stw.append(np.mean(stw_ep))
+    nav_ep['Average STW'] = mean_stw
+    return nav_ep
+
+
 
 def delay_noise_intervals(
     noise_intervals_: pd.DataFrame,
@@ -348,6 +383,7 @@ def build_noisy_intervals(
                 depth_lim=cfg.nav_depth_limit,
                 descent=cfg.nav_descent,
                 ascent=cfg.nav_ascent,
+                speed_interval=cfg.speed_interval,
             ),
         )
     if cfg.noise_history_csv is not None:
@@ -357,7 +393,7 @@ def build_noisy_intervals(
             delay_noise_intervals(
                 pilot,
                 delay_s=cfg.pilot_delay_s,
-                duration_min_s=cfg.pilot_min_duration_s,
+                duration_min_s=cfg.pilot_noise_min_duration_s,
             ),
         )
     if not parts:
@@ -615,6 +651,7 @@ def get_output_folder_name(
                 kind,
                 fs,
                 cfg.navstate,
+                f"{cfg.speed_interval[0]}-{cfg.speed_interval[1]}cm.s-1" if cfg.speed_interval is not None else "",
                 str(cfg.campain_year),
             )
             if part
@@ -680,6 +717,7 @@ def run_osekit_cfg(cfg: WorkflowConfig) -> tuple[AudioDataset, SpectroDataset | 
     ads = build_audio_dataset(cfg)
     print(f"{len(ads.data)} data de {cfg.data_duration} ; fs = {ads.sample_rate} Hz")
 
+    # Retirer les sections bruyantes ou non voulues pour l'analyse
     noisy_intervals = build_noisy_intervals(cfg, begin=ads.begin, end=ads.end)
     removed = clean_dataset(ads, noisy_intervals, cfg.min_populated_ratio)
     print(f"{len(removed)} data retirées (ratio non-vide <= {cfg.min_populated_ratio})")
@@ -688,10 +726,11 @@ def run_osekit_cfg(cfg: WorkflowConfig) -> tuple[AudioDataset, SpectroDataset | 
     ads.data = ads.data[cfg.first : cfg.last]
     print(f"{len(ads.data)} data retenues pour l'export")
 
+    # analyse dans le domaine fréquentiel
     sds = build_spectro_dataset(ads, cfg) if cfg.spectral else None
     export_outputs(ads, sds, cfg)
     plot_spectro(sds=sds, cfg=cfg)
-    # plot_psd(sds=sds, cfg=cfg) ## decommenter lorsque la fonction plot_psd() sera complétée.
+
     return ads, sds, cfg.get_phase_tag
 
 def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
@@ -778,6 +817,7 @@ PHASES = [
     ("2026-02-16 19:30:00", "2026-02-17 17:25:00"),
     ("2026-02-17 17:25:00", "2026-02-18 23:00:00"),
 ]
+SPEED_INTERVALS = [[20,30], [30, 40], [40, 50], [50, 60]]
 
 MISSION_DIR = Path(
     r"L:\acoustock\Bioacoustique\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026",
@@ -808,25 +848,44 @@ common = dict(
     plot_spectrogram=False,
 )
 
-cfgs = [
+cfgs_phase = [
     WorkflowConfig(
         **common,
         begin=pd.Timestamp(begin, tz="UTC"),
         end=pd.Timestamp(end, tz="UTC"),
         nav_ascent=ascent,
         nav_descent=descent,
+        speed_interval=None
     )
     for i, (begin, end) in enumerate(PHASES)
     for ascent, descent in [(True, False), (False, True)]
 ]
 
+cfgs_speed = [
+    WorkflowConfig(
+        **common,
+        begin=pd.Timestamp("2026-02-10 06:10:00", tz="UTC"),
+        end=pd.Timestamp("2026-02-18 023:00:00", tz="UTC"),
+        nav_ascent=True,
+        nav_descent=True,
+        speed_interval=speed
+    )
+    for speed in SPEED_INTERVALS
+]
+
 # %%
 if __name__ == "__main__":
     # phase_tags = []
-    # for run_cfg in cfgs:  # PAS `config` : ce nom est celui du module osekit.config
+    # for run_cfg in cfgs_phase:
     #     ads, sds, phase_tag = run_osekit_cfg(run_cfg)
     #     run_pypam_psd_analysis(run_cfg)
     #     phase_tags.append(phase_tag)
+
+    for run_cfg in cfgs_speed:
+        ads, sds, _ = run_osekit_cfg(run_cfg)
+        run_pypam_psd_analysis(run_cfg)
+
+    # analyse des résultats par phase
     phase_tags = ["20260210T061000-20260212T054500",
                   "20260212T054500-20260213T001500",
                   "20260213T001500-20260215T122500",
@@ -900,6 +959,10 @@ if __name__ == "__main__":
             #                      ax=axs2[p],
             #                      show=False)
     plt.show()
+    # analyse des résultats par vitesse
+    # a compléter ...
+
+
 
     # # Plot PSD median with peaks detection
     #
