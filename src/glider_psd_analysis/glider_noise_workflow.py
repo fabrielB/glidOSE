@@ -252,7 +252,7 @@ def get_nav_noise(
 
     nav_episodes = nav_episodes.loc[nav_episodes["NavState"].isin(states)].copy()
     if speed_interval is not None:
-        nav_episodes = nav_episodes.loc[(nav_episodes["Average STW"]<speed_interval[1]) &
+        nav_episodes = nav_episodes.loc[(nav_episodes["Average STW"]<=speed_interval[1]) &
                                         (nav_episodes["Average STW"]>speed_interval[0])]
     interval_starts = nav_episodes[INTERVAL_COLUMNS[1]].iloc[:-1].reset_index(drop=True)
     interval_ends = nav_episodes[INTERVAL_COLUMNS[0]].iloc[1:].reset_index(drop=True)
@@ -288,7 +288,6 @@ def get_nav_episodes(
     # Start a new episode when validity changes, or the navigation state changes
     state_change = nav["NavState"] != nav["NavState"].shift()
     validity_change = valid != valid.shift()
-
     episode_start = state_change | validity_change
 
     # Keep only valid rows and attach their episode IDs
@@ -727,9 +726,10 @@ def run_osekit_cfg(cfg: WorkflowConfig) -> tuple[AudioDataset, SpectroDataset | 
     print(f"{len(ads.data)} data retenues pour l'export")
 
     # analyse dans le domaine fréquentiel
-    sds = build_spectro_dataset(ads, cfg) if cfg.spectral else None
-    export_outputs(ads, sds, cfg)
-    plot_spectro(sds=sds, cfg=cfg)
+    sds=None
+    # sds = build_spectro_dataset(ads, cfg) if cfg.spectral else None
+    # export_outputs(ads, sds, cfg)
+    # plot_spectro(sds=sds, cfg=cfg)
 
     return ads, sds, cfg.get_phase_tag
 
@@ -865,7 +865,7 @@ cfgs_speed = [
     WorkflowConfig(
         **common,
         begin=pd.Timestamp("2026-02-10 06:10:00", tz="UTC"),
-        end=pd.Timestamp("2026-02-18 023:00:00", tz="UTC"),
+        end=pd.Timestamp("2026-02-18 23:00:00", tz="UTC"),
         nav_ascent=True,
         nav_descent=True,
         speed_interval=speed
@@ -883,82 +883,82 @@ if __name__ == "__main__":
 
     for run_cfg in cfgs_speed:
         ads, sds, _ = run_osekit_cfg(run_cfg)
-        run_pypam_psd_analysis(run_cfg)
+        # run_pypam_psd_analysis(run_cfg)
 
-    # analyse des résultats par phase
-    phase_tags = ["20260210T061000-20260212T054500",
-                  "20260212T054500-20260213T001500",
-                  "20260213T001500-20260215T122500",
-                  "20260215T122500-20260216T193000",
-                  "20260216T193000-20260217T172500",
-                  "20260217T172500-20260218T230000",
-                  ]
-    ### plots ###
-    from scipy.signal import find_peaks
-    # # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\100_1min_CleanAudio_96kHz_ascent_2026\PSD_hmd_480000nfft_0.5overlap.nc")
-    # # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\PSD_hmd_all_audio_test_ascent_only.nc")
-    # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\1000_1min_CleanAudio_96kHz_descent_2026\PSD_hmd_480000nfft_0.5overlap.nc")
-    fig1, axs1 = plt.subplots(2,3, constrained_layout=True)
-    axs1=axs1.flatten()
-    # fig2, axs2 = plt.subplots(2,3, constrained_layout=True)
-    # axs2=axs2.flatten()
-
-    fig1.supxlabel("Frequency [Hz]")
-    fig1.supylabel("SPL [$dB re 1uPa^2/Hz$]")
-    for p, t_interval in enumerate(PHASES):
-        for state in ("ascent","descent"):
-            psd_hmd = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM" + f"/{phase_tags[p]}_1min_CleanAudio_96kHz_{state}_2026/PSD_hmd_480000nfft_0.5overlap.nc")
-            pypam.plots.plot_spectrum_median(
-                psd_hmd,
-                ax=axs1[p],
-                show=False,
-                log=True,
-                data_var="millidecade_bands",
-                frequency_coord="frequency_bins"
-            )
-            # plot peaks for descent only
-            n_pks = 4 # number of peaks to detect
-            if state == "descent":
-                f_pks, _ = find_peaks(psd_hmd["millidecade_bands"].median(dim='id'),distance=10)
-                axs1[p].scatter(psd_hmd["frequency"][f_pks[:n_pks]].values,
-                           psd_hmd["millidecade_bands"].median(dim='id')[f_pks[:n_pks]].values, color="red")
-                for f_id in f_pks[:n_pks]:
-                    axs1[p].text(x=psd_hmd["frequency"][f_id],
-                            y=psd_hmd["millidecade_bands"].median(dim='id')[f_id]+2,
-                            s=f"{float(psd_hmd['frequency'][f_id].values):g} Hz",)
-
-        axs1[p].set_title(f"PHASE {p+1}")
-        axs1[p].set_xlim(2.5,1000)
-        axs1[p].set_ylim(60,140)
-        axs1[p].set_ylabel(None)
-        axs1[p].set_xlabel(None)
-        ax = axs1[p]
-        ax.set_axisbelow(True)
-        ax.grid(
-            True,
-            which="major",
-            axis="both",
-            color="gray",
-            linestyle="--",
-            linewidth=0.7,
-            alpha=0.7
-        )
-        ax.grid(
-            True,
-            which="minor",
-            axis="x",
-            color="gray",
-            linestyle=":",
-            linewidth=0.5,
-            alpha=0.3
-        )            # percentiles = [10, 50, 90]
-            # spd = pypam.utils.compute_spd(
-            #     psd_hmd, data_var="millidecade_bands", percentiles=percentiles, h=0.5,
-            # )
-            # pypam.plots.plot_spd(spd,
-            #                      ax=axs2[p],
-            #                      show=False)
-    plt.show()
+    # # analyse des résultats par phase
+    # phase_tags = ["20260210T061000-20260212T054500",
+    #               "20260212T054500-20260213T001500",
+    #               "20260213T001500-20260215T122500",
+    #               "20260215T122500-20260216T193000",
+    #               "20260216T193000-20260217T172500",
+    #               "20260217T172500-20260218T230000",
+    #               ]
+    # ### plots ###
+    # from scipy.signal import find_peaks
+    # # # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\100_1min_CleanAudio_96kHz_ascent_2026\PSD_hmd_480000nfft_0.5overlap.nc")
+    # # # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\PSD_hmd_all_audio_test_ascent_only.nc")
+    # # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\1000_1min_CleanAudio_96kHz_descent_2026\PSD_hmd_480000nfft_0.5overlap.nc")
+    # fig1, axs1 = plt.subplots(2,3, constrained_layout=True)
+    # axs1=axs1.flatten()
+    # # fig2, axs2 = plt.subplots(2,3, constrained_layout=True)
+    # # axs2=axs2.flatten()
+    #
+    # fig1.supxlabel("Frequency [Hz]")
+    # fig1.supylabel("SPL [$dB re 1uPa^2/Hz$]")
+    # for p, t_interval in enumerate(PHASES):
+    #     for state in ("ascent","descent"):
+    #         psd_hmd = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM" + f"/{phase_tags[p]}_1min_CleanAudio_96kHz_{state}_2026/PSD_hmd_480000nfft_0.5overlap.nc")
+    #         pypam.plots.plot_spectrum_median(
+    #             psd_hmd,
+    #             ax=axs1[p],
+    #             show=False,
+    #             log=True,
+    #             data_var="millidecade_bands",
+    #             frequency_coord="frequency_bins"
+    #         )
+    #         # plot peaks for descent only
+    #         n_pks = 4 # number of peaks to detect
+    #         if state == "descent":
+    #             f_pks, _ = find_peaks(psd_hmd["millidecade_bands"].median(dim='id'),distance=10)
+    #             axs1[p].scatter(psd_hmd["frequency"][f_pks[:n_pks]].values,
+    #                        psd_hmd["millidecade_bands"].median(dim='id')[f_pks[:n_pks]].values, color="red")
+    #             for f_id in f_pks[:n_pks]:
+    #                 axs1[p].text(x=psd_hmd["frequency"][f_id],
+    #                         y=psd_hmd["millidecade_bands"].median(dim='id')[f_id]+2,
+    #                         s=f"{float(psd_hmd['frequency'][f_id].values):g} Hz",)
+    #
+    #     axs1[p].set_title(f"PHASE {p+1}")
+    #     axs1[p].set_xlim(2.5,1000)
+    #     axs1[p].set_ylim(60,140)
+    #     axs1[p].set_ylabel(None)
+    #     axs1[p].set_xlabel(None)
+    #     ax = axs1[p]
+    #     ax.set_axisbelow(True)
+    #     ax.grid(
+    #         True,
+    #         which="major",
+    #         axis="both",
+    #         color="gray",
+    #         linestyle="--",
+    #         linewidth=0.7,
+    #         alpha=0.7
+    #     )
+    #     ax.grid(
+    #         True,
+    #         which="minor",
+    #         axis="x",
+    #         color="gray",
+    #         linestyle=":",
+    #         linewidth=0.5,
+    #         alpha=0.3
+    #     )            # percentiles = [10, 50, 90]
+    #         # spd = pypam.utils.compute_spd(
+    #         #     psd_hmd, data_var="millidecade_bands", percentiles=percentiles, h=0.5,
+    #         # )
+    #         # pypam.plots.plot_spd(spd,
+    #         #                      ax=axs2[p],
+    #         #                      show=False)
+    # plt.show()
     # analyse des résultats par vitesse
     # a compléter ...
 
