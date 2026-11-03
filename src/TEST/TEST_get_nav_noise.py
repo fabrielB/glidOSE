@@ -23,7 +23,13 @@ nav_noise = gnw.get_nav_noise(nav,100, descent=False)
 # C = make([U]*10, [-120, -120, -120, -10, -120, -120, 10,10,10,-120])
 # gnw.get_nav_episodes(C,100)
 
-nav_epi = gnw.get_episode_stw(nav,100)
-
+# nav_epi = gnw.get_episode_stw(nav,100)
+## TEST speed interval selection of episodes ##
+SPEED_INTERVALS = [[20,30], [30, 40], [40, 50], [50, 60]]
+print(nav_epi["Average STW"].describe())
+for lo, hi in SPEED_INTERVALS:
+    sel = nav_epi[(nav_epi["Average STW"] >= lo) & (nav_epi["Average STW"] < hi)]
+    dur = (sel[gnw.INTERVAL_COLUMNS[1]] - sel[gnw.INTERVAL_COLUMNS[0]]).sum()
+    print((lo, hi), len(sel), dur)
 
 a = 1

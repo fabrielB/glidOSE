@@ -16,8 +16,8 @@ modifier la cellule PARAMÈTRES, puis exécuter run_osekit_cfg(cfg) ou run_pypam
 from __future__ import annotations
 from collections.abc import Sequence
 
-from dataclasses import dataclass, field
-from os import mkdir
+from dataclasses import dataclass
+# from os import mkdir
 from pathlib import Path
 from functools import cached_property
 
@@ -223,49 +223,91 @@ def get_pilot_noise(noise_hist_: pd.DataFrame) -> pd.DataFrame:
     )
 
 
+def select_episodes(
+    episodes: pd.DataFrame,
+    states: list[str],
+    speed_interval: list[float] | None = None,
+) -> pd.DataFrame:
+    """Épisodes à garder : bon état de navigation et, si demandé, bonne vitesse.
+
+    La vitesse est testée sur l'intervalle semi-ouvert [lo, hi[ : une valeur pile
+    sur une borne appartient à un seul intervalle.
+    """
+    selected = episodes[episodes["NavState"].isin(states)]
+    if speed_interval is not None:
+        lo, hi = speed_interval
+        selected = selected[
+            (selected["Average STW"] >= lo) & (selected["Average STW"] < hi)
+        ]
+    return selected.sort_values(INTERVAL_COLUMNS[0]).reset_index(drop=True)
+
+
+def complement_intervals(
+    kept: pd.DataFrame,
+    begin: pd.Timestamp,
+    end: pd.Timestamp,
+) -> pd.DataFrame:
+    """Complément de `kept` dans [begin, end] (bords inclus).
+
+    `kept` : intervalles triés et sans recouvrement (c'est le cas des épisodes de nav).
+    - Les intervalles sont bornés à [begin, end] avant le calcul.
+    - Si `kept` est vide, le résultat est [begin, end] en entier.
+    - Les trous de durée nulle (intervalles contigus) sont supprimés.
+    """
+    start_col, end_col = INTERVAL_COLUMNS
+    kept = kept[[start_col, end_col]].copy()
+    kept[start_col] = kept[start_col].clip(lower=begin, upper=end)
+    kept[end_col] = kept[end_col].clip(lower=begin, upper=end)
+
+    gaps = pd.DataFrame(
+        {
+            start_col: pd.concat([pd.Series([begin]), kept[end_col]], ignore_index=True),
+            end_col: pd.concat([kept[start_col], pd.Series([end])], ignore_index=True),
+        },
+    )
+    return gaps[gaps[end_col] > gaps[start_col]].reset_index(drop=True)
+
+
 def get_nav_noise(
     nav: pd.DataFrame,
+    begin: pd.Timestamp,
+    end: pd.Timestamp,
     depth_lim: float = 50,
     descent: bool = True,
     ascent: bool = True,
-    speed_interval: list | None = None,
+    speed_interval: list[float] | None = None,
+    min_duration_s: float | None = None,
+    episodes: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
-    """Intervalles situés ENTRE deux épisodes consécutifs de montée / descente.
+    """Intervalles bruyants de [begin, end] = tout ce qui n'est PAS un épisode retenu.
 
     Parameters
     ----------
-    nav: pd.DataFrame
-        Paramètres de navigation (colonnes Timestamp, NavState, Depth).
-    depth_lim: float
-        Profondeur limite (m) : seuls les épisodes plus profonds sont retenus.
-    descent, ascent: bool
-        États "Going down" / "Going up" à retenir.
+    begin, end:
+        Bornes de l'audio analysé (par exemple ads.begin, ads.end).
+    episodes:
+        Épisodes déjà calculés par get_nav_episodes (avec leur STW si speed_interval
+        est utilisé). Permet de ne les calculer qu'une fois pour plusieurs configs.
     """
     assert ascent or descent, "Au moins un parmi ascent / descent doit être True"
 
-    nav_episodes = get_nav_episodes(nav, depth_lim=depth_lim)
-    states = []
-    if ascent:
-        states.append("Going up")
-    if descent:
-        states.append("Going down")
+    if episodes is None:
+        episodes = get_nav_episodes(
+            nav,
+            depth_lim=depth_lim,
+            min_duration_s=min_duration_s,
+            with_stw=speed_interval is not None,
+        )
 
-    nav_episodes = nav_episodes.loc[nav_episodes["NavState"].isin(states)].copy()
-    if speed_interval is not None:
-        nav_episodes = nav_episodes.loc[(nav_episodes["Average STW"]<=speed_interval[1]) &
-                                        (nav_episodes["Average STW"]>speed_interval[0])]
-    interval_starts = nav_episodes[INTERVAL_COLUMNS[1]].iloc[:-1].reset_index(drop=True)
-    interval_ends = nav_episodes[INTERVAL_COLUMNS[0]].iloc[1:].reset_index(drop=True)
-    nav_noise = pd.DataFrame({
-        INTERVAL_COLUMNS[0]: interval_starts,
-        INTERVAL_COLUMNS[1]: interval_ends,
-    })
-    return nav_noise
+    states = (["Going up"] if ascent else []) + (["Going down"] if descent else [])
+    kept = select_episodes(episodes, states, speed_interval)
+    return complement_intervals(kept, begin, end)
 
 def get_nav_episodes(
     nav: pd.DataFrame,
     depth_lim: float = 50,
     min_duration_s: float | None = None,
+    with_stw: bool = True
 ) -> pd.DataFrame:
     """Distinction des épidsode de navigation valide (going up / going down et < depth_lim)
 
@@ -309,21 +351,24 @@ def get_nav_episodes(
     ).dt.total_seconds()
 
     nav_episodes = nav_episodes.loc[
-        duration_s > min_duration_s
+        duration_s >= min_duration_s
         ].reset_index(drop=True)
+    if with_stw:
+        nav_episodes = get_episode_stw(nav, nav_episodes)
+    return nav_episodes
 
-    return get_episode_stw(nav, nav_episodes)
-
-def get_episode_stw(nav: pd.DataFrame, nav_ep: pd.DataFrame, depth_lim=50) -> pd.DataFrame:
-    # TODO verfier qu'il n'y a pas de problème de modification du dataframe en mémoire (objet mutable etc...)
+def get_episode_stw(nav: pd.DataFrame, nav_ep: pd.DataFrame) -> pd.DataFrame:
+    """Calcul la valeur absolue de la STW (pas de disctinction entre montée et descente ici"""
     nav = nav.sort_values("Timestamp").copy()
     mean_stw = []
     for i in range(nav_ep.shape[0]):
         begin = nav_ep[INTERVAL_COLUMNS[0]].iloc[i]
         end = nav_ep[INTERVAL_COLUMNS[1]].iloc[i]
-        stw_ep = compute_stw(nav[(begin < nav["Timestamp"]) & (nav["Timestamp"] < end)])
+        stw_ep = np.abs(compute_stw(nav.iloc[ nav["Timestamp"].searchsorted(begin, "right"):
+            nav["Timestamp"].searchsorted(end, "left")]))
         mean_stw.append(np.mean(stw_ep))
     nav_ep['Average STW'] = mean_stw
+    # todo détecter les vitesse NaN
     return nav_ep
 
 
@@ -369,8 +414,6 @@ def load_noise_history(
 
 def build_noisy_intervals(
     cfg: WorkflowConfig,
-    begin: pd.Timestamp,
-    end: pd.Timestamp,
 ) -> pd.DataFrame:
     """Concatène les intervalles bruyants issus de la nav et de l'historique pilote."""
     parts = []
@@ -379,14 +422,17 @@ def build_noisy_intervals(
         parts.append(
             get_nav_noise(
                 nav,
+                begin=cfg.begin,
+                end=cfg.end,
                 depth_lim=cfg.nav_depth_limit,
                 descent=cfg.nav_descent,
                 ascent=cfg.nav_ascent,
                 speed_interval=cfg.speed_interval,
+                min_duration_s=cfg.min_duration_s,
             ),
         )
     if cfg.noise_history_csv is not None:
-        history = load_noise_history(cfg.noise_history_csv, begin, end)
+        history = load_noise_history(cfg.noise_history_csv, cfg.begin, cfg.end)
         pilot = get_pilot_noise(history)
         parts.append(
             delay_noise_intervals(
@@ -570,14 +616,6 @@ def apply_frequency_calibration(
             dtype=float,
         )
 
-    # if np.isnan(increment).any():
-    #     bad = freqs[np.isnan(increment)]
-    #     msg = (
-    #         f"Incrément de calibration NaN pour {bad.size} bande(s) "
-    #         f"({bad.min():g}-{bad.max():g} Hz) : fréquences hors du fichier de calibration ?"
-    #     )
-    #     raise ValueError(msg)
-
     # DataArray indexé par la coordonnée fréquentielle : xarray aligne et diffuse
     # sur les autres dimensions (id, ...), contrairement à un tableau numpy brut.
     increment_da = xr.DataArray(
@@ -662,7 +700,6 @@ def get_output_folder_name(
         return root / "data" / "audio" / name("CleanAudio")
     if psd_pypam:
         out = root / "Resultats_PyPAM" / name("CleanAudio")
-        out.mkdir(parents=True, exist_ok=True)
         return out
     if welch:
         return root / "processed" / name("welch")
@@ -689,7 +726,7 @@ def export_outputs(
 
     if cfg.spectrum and cfg.spectrogram:
         spectrogram_folder = get_output_folder_name(cfg, spectrogram=cfg.spectrogram)
-        spectrum_folder = get_output_folder_name(cfg, spectrogram=cfg.spectrum)
+        spectrum_folder = get_output_folder_name(cfg, spectrum=cfg.spectrum)
         # Sx calculé une seule fois pour les deux sorties
         sds.save_all(
             spectrum_folder=spectrum_folder,
@@ -699,7 +736,7 @@ def export_outputs(
         spectrogram_folder = get_output_folder_name(cfg, spectrogram=cfg.spectrogram)
         sds.save_spectrogram(folder=spectrogram_folder)
     elif cfg.spectrum:
-        spectrum_folder = get_output_folder_name(cfg, spectrogram=cfg.spectrum)
+        spectrum_folder = get_output_folder_name(cfg, spectrum=cfg.spectrum)
         sds.write(folder=spectrum_folder)
 
     if cfg.welch:
@@ -717,8 +754,10 @@ def run_osekit_cfg(cfg: WorkflowConfig) -> tuple[AudioDataset, SpectroDataset | 
     print(f"{len(ads.data)} data de {cfg.data_duration} ; fs = {ads.sample_rate} Hz")
 
     # Retirer les sections bruyantes ou non voulues pour l'analyse
-    noisy_intervals = build_noisy_intervals(cfg, begin=ads.begin, end=ads.end)
+    noisy_intervals = build_noisy_intervals(cfg)
     removed = clean_dataset(ads, noisy_intervals, cfg.min_populated_ratio)
+    if not ads.data:
+        raise ValueError("Aucun épisode ne satisfait les critères renseignés. Tous les datas on été retirés.")
     print(f"{len(removed)} data retirées (ratio non-vide <= {cfg.min_populated_ratio})")
 
     # sous-ensemble (indices relatifs au dataset nettoyé)
@@ -726,10 +765,9 @@ def run_osekit_cfg(cfg: WorkflowConfig) -> tuple[AudioDataset, SpectroDataset | 
     print(f"{len(ads.data)} data retenues pour l'export")
 
     # analyse dans le domaine fréquentiel
-    sds=None
-    # sds = build_spectro_dataset(ads, cfg) if cfg.spectral else None
-    # export_outputs(ads, sds, cfg)
-    # plot_spectro(sds=sds, cfg=cfg)
+    sds = build_spectro_dataset(ads, cfg) if cfg.spectral else None
+    export_outputs(ads, sds, cfg)
+    plot_spectro(sds=sds, cfg=cfg)
 
     return ads, sds, cfg.get_phase_tag
 
@@ -745,6 +783,7 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     # Dossier input
     audio_folder = get_output_folder_name(cfg,audio=True)
     output_folder = get_output_folder_name(cfg,psd_pypam=True)
+    output_folder.mkdir(parents=True, exist_ok=True)
 
     if not audio_folder.exists():
         raise FileNotFoundError(f"Audio folder {audio_folder} not found")
@@ -800,9 +839,7 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     )
 
     # Sauvegarde et plot de la médiane
-    # pypam.plots.plot_spectrum_median(
-    #     psd_hmb, data_var="millidecade_bands", frequency_coord="frequency_bins"
-    # )
+
     psd_hmb.to_netcdf(output_folder / f"PSD_hmd_{nfft}nfft_{fft_overlap}overlap.nc")
 
 
@@ -883,16 +920,10 @@ if __name__ == "__main__":
 
     for run_cfg in cfgs_speed:
         ads, sds, _ = run_osekit_cfg(run_cfg)
-        # run_pypam_psd_analysis(run_cfg)
+        run_pypam_psd_analysis(run_cfg)
 
     # # analyse des résultats par phase
-    # phase_tags = ["20260210T061000-20260212T054500",
-    #               "20260212T054500-20260213T001500",
-    #               "20260213T001500-20260215T122500",
-    #               "20260215T122500-20260216T193000",
-    #               "20260216T193000-20260217T172500",
-    #               "20260217T172500-20260218T230000",
-    #               ]
+
     # ### plots ###
     # from scipy.signal import find_peaks
     # # # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\100_1min_CleanAudio_96kHz_ascent_2026\PSD_hmd_480000nfft_0.5overlap.nc")
