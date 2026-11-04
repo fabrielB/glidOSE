@@ -274,12 +274,12 @@ def get_nav_noise(
     nav: pd.DataFrame,
     begin: pd.Timestamp,
     end: pd.Timestamp,
+    episodes: pd.DataFrame | None = None,
     depth_lim: float = 50,
     descent: bool = True,
     ascent: bool = True,
     speed_interval: list[float] | None = None,
     min_duration_s: float | None = None,
-    episodes: pd.DataFrame | None = None,
 ) -> pd.DataFrame:
     """Intervalles bruyants de [begin, end] = tout ce qui n'est PAS un épisode retenu.
 
@@ -416,6 +416,7 @@ def load_noise_history(
 
 def build_noisy_intervals(
     cfg: WorkflowConfig,
+        nav_episodes: pd.DataFrame,
 ) -> pd.DataFrame:
     """Concatène les intervalles bruyants issus de la nav et de l'historique pilote."""
     parts = []
@@ -424,6 +425,7 @@ def build_noisy_intervals(
         parts.append(
             get_nav_noise(
                 nav,
+                episodes=nav_episodes,
                 begin=cfg.begin,
                 end=cfg.end,
                 depth_lim=cfg.nav_depth_limit,
@@ -740,15 +742,36 @@ def export_outputs(
 
 # %%
 ######################## WORKFLOW ########################
-def run_osekit_cfg(cfg: WorkflowConfig) -> tuple[AudioDataset, SpectroDataset | None, str]:
+def run_preprocessing(cfg: WorkflowConfig) -> tuple[AudioDataset, pd.DataFrame]:
+    """Execute le workflow de préparation des audios et de sélection des épisodes d'analyse valides
+    Remarque : cette fonction ne s'éxecute qu'une fois en début de projet et ne demande à être reexecuté ssi les paramètres
+    suivants de la config changent :
+        - begin,end
+        - data_duration, resample_fs
+        - nav, depth_lim
+        - end_to_end_db
+    """
+    ads = build_audio_dataset(cfg)
+    print(f"{len(ads.data)} data de {cfg.data_duration} ; fs = {ads.sample_rate} Hz")
+    nav = pd.read_csv(cfg.nav_csv, parse_dates=["Timestamp"])
+    nav_episodes = get_nav_episodes(
+            nav,
+            depth_lim=cfg.nav_depth_limit,
+            min_duration_s=cfg.min_duration_s,
+            with_stw=cfg.speed_interval is not None,
+        )
+    return ads, nav_episodes
+
+
+def run_osekit_noise_removal(cfg: WorkflowConfig,
+                   ads: AudioDataset,
+                   nav_episodes: pd.DataFrame | None=None
+                   ) -> tuple[AudioDataset, SpectroDataset | None, str]:
     """Exécute le workflow de filtrage des audios de la campagne avec Osekit en se basant sur les paramètres de 'cfg'."""
     mpl.use("TkAgg")
 
-    ads = build_audio_dataset(cfg)
-    print(f"{len(ads.data)} data de {cfg.data_duration} ; fs = {ads.sample_rate} Hz")
-
     # Retirer les sections bruyantes ou non voulues pour l'analyse
-    noisy_intervals = build_noisy_intervals(cfg)
+    noisy_intervals = build_noisy_intervals(cfg, nav_episodes)
     removed = clean_dataset(ads, noisy_intervals, cfg.min_populated_ratio)
     if not ads.data:
         raise ValueError("Aucun épisode ne satisfait les critères renseignés. Tous les datas on été retirés.")
@@ -757,14 +780,13 @@ def run_osekit_cfg(cfg: WorkflowConfig) -> tuple[AudioDataset, SpectroDataset | 
     # sous-ensemble (indices relatifs au dataset nettoyé)
     ads.data = ads.data[cfg.first : cfg.last]
     print(f"{len(ads.data)} data retenues pour l'export")
+    return ads
 
-    # analyse dans le domaine fréquentiel
-    # todo séparer cette partie dans une fonction run_frequency_analysis()
+def run_osekit_frequency_analysis(cfg: WorkflowConfig,ads: AudioDataset,) -> SpectroDataset:
     sds = build_spectro_dataset(ads, cfg) if cfg.spectral else None
     export_outputs(ads, sds, cfg)
     plot_spectro(sds=sds, cfg=cfg)
-
-    return ads, sds
+    return sds
 
 def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     """
