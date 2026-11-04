@@ -857,7 +857,7 @@ PHASES = [
 SPEED_INTERVALS = [[20,30], [30, 40], [40, 50], [50, 60]]
 
 MISSION_DIR = Path(
-    r"L:\acoustock\Bioacoustique\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026",
+    r"L:\acoustock\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026",
 )
 PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
 
@@ -921,4 +921,3 @@ if __name__ == "__main__":
     for run_cfg in cfgs_speed:
         ads, sds, _ = run_osekit_cfg(run_cfg)
         run_pypam_psd_analysis(run_cfg)
-
