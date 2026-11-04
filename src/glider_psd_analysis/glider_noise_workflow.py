@@ -111,12 +111,11 @@ class WorkflowConfig:
     welch: bool = False
     spectrogram: bool = False
     spectrum: bool = False  # matrices Sx en npz
+    psd_pypam: bool = False
     win_duration_s: float = 5.0  # durée de la fenêtre de Hann
     overlap: float = 0.5  # voir note dans build_spectro_dataset
 
     # PyPAM SURVEY PARAMETERS
-
-
     bin_overlap: float = 0.0
     dc_subtract: bool = False
     bandwidth: list[float] | None = None
@@ -196,6 +195,9 @@ class WorkflowConfig:
             parts.append(f"idx{first}-{last}")
 
         return "_".join(parts)
+    def get_speed_tags(self) -> str:
+        """Identifiant de vitesse utilisable dans un nom de fichier"""
+        return f'{self.speed_interval[0]}-{self.speed_interval[1]}cm.s-1'
 
 
 # %%
@@ -660,17 +662,10 @@ def plot_spectro(sds: SpectroDataset,
 
 # %% ######################## EXPORTS ########################
 
-def get_output_folder_name(
-        cfg: WorkflowConfig,
-        audio: bool = False,
-        welch: bool = False,
-        spectrum: bool = False,
-        spectrogram: bool = False,
-        psd_pypam: bool = False,
-) -> Path:
+def get_output_folder_name(cfg: WorkflowConfig) -> Path:
     """Nom de dossier des data (audios, psd, spectrogrammes) nettoyés."""
 
-    assert any([audio, welch, spectrum, spectrogram, psd_pypam]), (
+    assert any([cfg.audio_export, cfg.welch, cfg.spectrum, cfg.spectrogram, cfg.psd_pypam]), (
         "At least one of the parameter (audio, welch, spectrum, spectrogram, psd_pypam) should be True."
     )
 
@@ -688,7 +683,7 @@ def get_output_folder_name(
                 kind,
                 fs,
                 cfg.navstate,
-                f"{cfg.speed_interval[0]}-{cfg.speed_interval[1]}cm.s-1" if cfg.speed_interval is not None else "",
+                cfg.get_speed_tags if cfg.speed_interval is not None else "",
                 str(cfg.campain_year),
             )
             if part
@@ -696,16 +691,15 @@ def get_output_folder_name(
 
     root = Path(cfg.output_dir)
 
-    if audio:
+    if cfg.audio_export:
         return root / "data" / "audio" / name("CleanAudio")
-    if psd_pypam:
-        out = root / "Resultats_PyPAM" / name("CleanAudio")
-        return out
-    if welch:
+    if cfg.psd_pypam:
+        return root / "Resultats_PyPAM" / name("CleanAudio")
+    if cfg.welch:
         return root / "processed" / name("welch")
-    if spectrum:
+    if cfg.spectrum:
         return root / "processed" / name("spectrum")
-    if spectrogram:
+    if cfg.spectrogram:
         return root / "processed" / name("spectrogram")
 
 
@@ -725,22 +719,22 @@ def export_outputs(
         return
 
     if cfg.spectrum and cfg.spectrogram:
-        spectrogram_folder = get_output_folder_name(cfg, spectrogram=cfg.spectrogram)
-        spectrum_folder = get_output_folder_name(cfg, spectrum=cfg.spectrum)
+        spectrogram_folder = get_output_folder_name(cfg)
+        spectrum_folder = get_output_folder_name(cfg)
         # Sx calculé une seule fois pour les deux sorties
         sds.save_all(
             spectrum_folder=spectrum_folder,
             spectrogram_folder=spectrogram_folder,
         )
     elif cfg.spectrogram:
-        spectrogram_folder = get_output_folder_name(cfg, spectrogram=cfg.spectrogram)
+        spectrogram_folder = get_output_folder_name(cfg)
         sds.save_spectrogram(folder=spectrogram_folder)
     elif cfg.spectrum:
-        spectrum_folder = get_output_folder_name(cfg, spectrum=cfg.spectrum)
+        spectrum_folder = get_output_folder_name(cfg)
         sds.write(folder=spectrum_folder)
 
     if cfg.welch:
-        welch_folder = get_output_folder_name(cfg, welch=cfg.welch)
+        welch_folder = get_output_folder_name(cfg)
         sds.write_welch(folder=welch_folder)
 
 
@@ -765,24 +759,27 @@ def run_osekit_cfg(cfg: WorkflowConfig) -> tuple[AudioDataset, SpectroDataset | 
     print(f"{len(ads.data)} data retenues pour l'export")
 
     # analyse dans le domaine fréquentiel
+    # todo séparer cette partie dans une fonction run_frequency_analysis()
     sds = build_spectro_dataset(ads, cfg) if cfg.spectral else None
     export_outputs(ads, sds, cfg)
     plot_spectro(sds=sds, cfg=cfg)
 
-    return ads, sds, cfg.get_phase_tag
+    return ads, sds
 
 def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     """
     Execute le workflow d'analyse des spectres de puissance avec PyPAM
     """
     # Paramètres d'analyse
+    assert cfg.audio_export and cfg.psd_pypam, "audio and psd_pypam must be True to run correctly"
+
     binsize = cfg.data_duration.total_seconds()
     nfft = cfg.nfft
     fft_overlap = cfg.overlap
     bin_overlap = cfg.bin_overlap
     # Dossier input
-    audio_folder = get_output_folder_name(cfg,audio=True)
-    output_folder = get_output_folder_name(cfg,psd_pypam=True)
+    audio_folder = get_output_folder_name(cfg)
+    output_folder = get_output_folder_name(cfg)
     output_folder.mkdir(parents=True, exist_ok=True)
 
     if not audio_folder.exists():
@@ -841,6 +838,21 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     # Sauvegarde et plot de la médiane
 
     psd_hmb.to_netcdf(output_folder / f"PSD_hmd_{nfft}nfft_{fft_overlap}overlap.nc")
+
+def run_tag(cfg: WorkflowConfig,
+            folder_name=False,
+            ):
+    """
+    Renvoie les noms des tags de phase ou de vitesse selon ce qu'éxecute la configuration. Possibilité de renvoyer
+    le nom des fichiers écrits sur disque
+    """
+    phase_tags = cfg.get_phase_tags
+    speed_tags = cfg.get_speed_tags
+    navstate_tag = cfg.navstate
+    output_folder = None
+    if folder_name:
+        output_folder = get_output_folder_name(cfg)
+    return phase_tags, speed_tags, navstate_tag, output_folder
 
 
 # %%
