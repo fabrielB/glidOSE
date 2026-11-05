@@ -15,6 +15,7 @@ modifier la cellule PARAMÈTRES, puis exécuter run_osekit_cfg(cfg) ou run_pypam
 # %%
 from __future__ import annotations
 from collections.abc import Sequence
+import copy
 
 from dataclasses import dataclass
 # from os import mkdir
@@ -195,34 +196,42 @@ class WorkflowConfig:
             parts.append(f"idx{first}-{last}")
 
         return "_".join(parts)
-    def get_speed_tags(self) -> str:
+    @property
+    def get_speed_tag(self) -> str:
         """Identifiant de vitesse utilisable dans un nom de fichier"""
-        return f'{self.speed_interval[0]}-{self.speed_interval[1]}cm.s-1'
+        return f'{self.speed_interval[0]}-{self.speed_interval[1]}cm.s-1' if self.speed_interval is not None else ""
 
 
 # %%
 ######################## DÉTECTION DES INTERVALLES BRUYANTS ########################
-def get_pilot_noise(noise_hist_: pd.DataFrame) -> pd.DataFrame:
+def get_pilot_noise(noise_hist: pd.DataFrame) -> pd.DataFrame:
     """Intervalles de bruit du pilote (Ballast / Angular / Linear non nuls)."""
-    noise_hist = noise_hist_.copy()
-    zeros_mask = (noise_hist[["Ballast", "Angular", "Linear"]] == 0).all(axis=1)
 
-    # on ignore la première ligne si elle est entièrement nulle
+    noise_hist = noise_hist.sort_values("Timestamp").copy()
+
+    if noise_hist.empty:
+        return pd.DataFrame(columns=INTERVAL_COLUMNS)
+
+    zeros_mask = (
+        noise_hist[["Ballast", "Angular", "Linear"]] == 0
+    ).all(axis=1)
+
+    # Ignorer une éventuelle ligne de fin isolée au début
     if zeros_mask.iloc[0]:
         noise_hist = noise_hist.iloc[1:, :]
         zeros_mask = zeros_mask.iloc[1:]
 
     noise_episode = zeros_mask.cumsum() + 1
     noise_episode[zeros_mask] -= 1
+
     noise_hist = noise_hist.assign(episode_id=noise_episode)
 
     grouped = noise_hist.groupby("episode_id")["Timestamp"]
-    return pd.DataFrame(
-        {
-            INTERVAL_COLUMNS[0]: grouped.first(),
-            INTERVAL_COLUMNS[1]: grouped.last(),
-        },
-    )
+
+    return pd.DataFrame({
+        INTERVAL_COLUMNS[0]: grouped.first(),
+        INTERVAL_COLUMNS[1]: grouped.last(),
+    }).reset_index(drop=True)
 
 
 def select_episodes(
@@ -416,7 +425,9 @@ def load_noise_history(
 
 def build_noisy_intervals(
     cfg: WorkflowConfig,
-        nav_episodes: pd.DataFrame,
+    nav_episodes: pd.DataFrame,
+    begin: pd.Timestamp | None = None,
+    end: pd.Timestamp | None = None,
 ) -> pd.DataFrame:
     """Concatène les intervalles bruyants issus de la nav et de l'historique pilote."""
     parts = []
@@ -426,8 +437,8 @@ def build_noisy_intervals(
             get_nav_noise(
                 nav,
                 episodes=nav_episodes,
-                begin=cfg.begin,
-                end=cfg.end,
+                begin=begin,
+                end=end,
                 depth_lim=cfg.nav_depth_limit,
                 descent=cfg.nav_descent,
                 ascent=cfg.nav_ascent,
@@ -436,7 +447,7 @@ def build_noisy_intervals(
             ),
         )
     if cfg.noise_history_csv is not None:
-        history = load_noise_history(cfg.noise_history_csv, cfg.begin, cfg.end)
+        history = load_noise_history(cfg.noise_history_csv, begin=begin, end=end)
         pilot = get_pilot_noise(history)
         parts.append(
             delay_noise_intervals(
@@ -664,45 +675,42 @@ def plot_spectro(sds: SpectroDataset,
 
 # %% ######################## EXPORTS ########################
 
-def get_output_folder_name(cfg: WorkflowConfig) -> Path:
-    """Nom de dossier des data (audios, psd, spectrogrammes) nettoyés."""
+OUTPUT_KINDS = {
+    "audio": (("data", "audio"), "CleanAudio"),
+    "psd_pypam": (("Resultats_PyPAM",), "CleanAudio"),
+    "welch": (("processed",), "welch"),
+    "spectrum": (("processed",), "spectrum"),
+    "spectrogram": (("processed",), "spectrogram"),
+}
 
-    assert any([cfg.audio_export, cfg.welch, cfg.spectrum, cfg.spectrogram, cfg.psd_pypam]), (
-        "At least one of the parameter (audio, welch, spectrum, spectrogram, psd_pypam) should be True."
-    )
+
+def get_output_folder_name(cfg: WorkflowConfig, kind: str) -> Path:
+    """Chemin de sortie de type `kind` (voir OUTPUT_KINDS).
+
+    Fonction pure : elle ne crée aucun dossier. Les appelants font le `mkdir`
+    au moment d'écrire
+    """
+    try:
+        parent, label = OUTPUT_KINDS[kind]
+    except KeyError:
+        msg = f"kind doit être l'un de {sorted(OUTPUT_KINDS)}, reçu {kind!r}."
+        raise ValueError(msg) from None
 
     minutes = int(cfg.data_duration.total_seconds() // 60)
-    n_audio = cfg.get_phase_tag
-    fs = f"{cfg.output_fs / 1e3:g}kHz"
-
-    def name(kind: str) -> str:
-        """Même structure pour tous les dossiers ; `n_audio` vide est ignoré."""
-        return "_".join(
-            part
-            for part in (
-                n_audio,
-                f"{minutes}min",
-                kind,
-                fs,
-                cfg.navstate,
-                cfg.get_speed_tags if cfg.speed_interval is not None else "",
-                str(cfg.campain_year),
-            )
-            if part
+    name = "_".join(
+        part
+        for part in (
+            cfg.get_phase_tag,
+            f"{minutes}min",
+            label,
+            f"{cfg.output_fs / 1e3:g}kHz",
+            cfg.navstate,
+            cfg.get_speed_tag,
+            str(cfg.campain_year),
         )
-
-    root = Path(cfg.output_dir)
-
-    if cfg.audio_export:
-        return root / "data" / "audio" / name("CleanAudio")
-    if cfg.psd_pypam:
-        return root / "Resultats_PyPAM" / name("CleanAudio")
-    if cfg.welch:
-        return root / "processed" / name("welch")
-    if cfg.spectrum:
-        return root / "processed" / name("spectrum")
-    if cfg.spectrogram:
-        return root / "processed" / name("spectrogram")
+        if part  # ignore les parties vides (pas de phase, pas de vitesse)
+    )
+    return Path(cfg.output_dir).joinpath(*parent, name)
 
 
 def export_outputs(
@@ -715,28 +723,28 @@ def export_outputs(
     # link=False : les sorties spectrales sont calculées depuis les données en mémoire
     # (flottantes), pas depuis les wav relus (PCM 16 bits par défaut).
     if cfg.audio_export:
-        ads.write(folder=get_output_folder_name(cfg,audio=cfg.audio_export), subtype=cfg.audio_subtype, link=False)
+        ads.write(folder=get_output_folder_name(cfg, 'audio'), subtype=cfg.audio_subtype, link=False)
 
     if sds is None:
         return
 
     if cfg.spectrum and cfg.spectrogram:
-        spectrogram_folder = get_output_folder_name(cfg)
-        spectrum_folder = get_output_folder_name(cfg)
+        spectrogram_folder = get_output_folder_name(cfg, "spectrogram")
+        spectrum_folder = get_output_folder_name(cfg, "spectrum")
         # Sx calculé une seule fois pour les deux sorties
         sds.save_all(
             spectrum_folder=spectrum_folder,
             spectrogram_folder=spectrogram_folder,
         )
     elif cfg.spectrogram:
-        spectrogram_folder = get_output_folder_name(cfg)
+        spectrogram_folder = get_output_folder_name(cfg, "spectrogram")
         sds.save_spectrogram(folder=spectrogram_folder)
     elif cfg.spectrum:
-        spectrum_folder = get_output_folder_name(cfg)
+        spectrum_folder = get_output_folder_name(cfg, "spectrum")
         sds.write(folder=spectrum_folder)
 
     if cfg.welch:
-        welch_folder = get_output_folder_name(cfg)
+        welch_folder = get_output_folder_name(cfg, "welch")
         sds.write_welch(folder=welch_folder)
 
 
@@ -751,36 +759,58 @@ def run_preprocessing(cfg: WorkflowConfig) -> tuple[AudioDataset, pd.DataFrame]:
         - nav, depth_lim
         - end_to_end_db
     """
-    ads = build_audio_dataset(cfg)
-    print(f"{len(ads.data)} data de {cfg.data_duration} ; fs = {ads.sample_rate} Hz")
-    nav = pd.read_csv(cfg.nav_csv, parse_dates=["Timestamp"])
-    nav_episodes = get_nav_episodes(
+    ads_preprocessed = build_audio_dataset(cfg)
+    print(f"{len(ads_preprocessed.data)} data de {cfg.data_duration} ; fs = {ads_preprocessed.sample_rate} Hz")
+    if cfg.nav_csv is None:
+        nav_episodes = None
+    else:
+        nav = pd.read_csv(cfg.nav_csv, parse_dates=["Timestamp"])
+
+        nav_episodes = get_nav_episodes(
             nav,
             depth_lim=cfg.nav_depth_limit,
             min_duration_s=cfg.min_duration_s,
-            with_stw=cfg.speed_interval is not None,
+            with_stw=True,
         )
-    return ads, nav_episodes
+
+    return ads_preprocessed, nav_episodes
 
 
-def run_osekit_noise_removal(cfg: WorkflowConfig,
-                   ads: AudioDataset,
-                   nav_episodes: pd.DataFrame | None=None
-                   ) -> tuple[AudioDataset, SpectroDataset | None, str]:
-    """Exécute le workflow de filtrage des audios de la campagne avec Osekit en se basant sur les paramètres de 'cfg'."""
-    mpl.use("TkAgg")
+def run_osekit_noise_removal(
+    cfg: WorkflowConfig,
+    ads_preprocessed: AudioDataset,
+    nav_episodes: pd.DataFrame | None = None,
+) -> AudioDataset:
 
-    # Retirer les sections bruyantes ou non voulues pour l'analyse
-    noisy_intervals = build_noisy_intervals(cfg, nav_episodes)
-    removed = clean_dataset(ads, noisy_intervals, cfg.min_populated_ratio)
-    if not ads.data:
-        raise ValueError("Aucun épisode ne satisfait les critères renseignés. Tous les datas on été retirés.")
-    print(f"{len(removed)} data retirées (ratio non-vide <= {cfg.min_populated_ratio})")
+    ads_work = copy.deepcopy(ads_preprocessed)
 
-    # sous-ensemble (indices relatifs au dataset nettoyé)
-    ads.data = ads.data[cfg.first : cfg.last]
-    print(f"{len(ads.data)} data retenues pour l'export")
-    return ads
+    noisy_intervals = build_noisy_intervals(
+        cfg,
+        nav_episodes,
+        begin=ads_work.begin,
+        end=ads_work.end,
+    )
+
+    removed = clean_dataset(
+        ads_work,
+        noisy_intervals,
+        cfg.min_populated_ratio,
+    )
+
+    if not ads_work.data:
+        raise ValueError(
+            "Aucune donnée ne satisfait les critères de nettoyage."
+        )
+
+    print(f"{len(removed)} data retirées")
+
+    ads_work.data = ads_work.data[cfg.first:cfg.last]
+
+    print(f"{len(ads_work.data)} data retenues pour l'export")
+
+    export_outputs(ads_work, None, cfg)
+
+    return ads_work
 
 def run_osekit_frequency_analysis(cfg: WorkflowConfig,ads: AudioDataset,) -> SpectroDataset:
     sds = build_spectro_dataset(ads, cfg) if cfg.spectral else None
@@ -800,12 +830,12 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     fft_overlap = cfg.overlap
     bin_overlap = cfg.bin_overlap
     # Dossier input
-    audio_folder = get_output_folder_name(cfg)
-    output_folder = get_output_folder_name(cfg)
-    output_folder.mkdir(parents=True, exist_ok=True)
+    audio_folder = get_output_folder_name(cfg, 'audio')
+    output_folder = get_output_folder_name(cfg, "psd_pypam")
 
     if not audio_folder.exists():
         raise FileNotFoundError(f"Audio folder {audio_folder} not found")
+    output_folder.mkdir(parents=True, exist_ok=True)
 
     # Déclarer le capteur
     hydrophone = pyhy.porpoise.Porpoise(
@@ -862,18 +892,18 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     psd_hmb.to_netcdf(output_folder / f"PSD_hmd_{nfft}nfft_{fft_overlap}overlap.nc")
 
 def run_tag(cfg: WorkflowConfig,
-            folder_name=False,
+            folder_name: str = None,
             ):
     """
     Renvoie les noms des tags de phase ou de vitesse selon ce qu'éxecute la configuration. Possibilité de renvoyer
-    le nom des fichiers écrits sur disque
+    le nom des fichiers écrits sur disque en renseignant le kind voulu.
     """
-    phase_tags = cfg.get_phase_tags
-    speed_tags = cfg.get_speed_tags
+    phase_tags = cfg.get_phase_tag
+    speed_tags = cfg.get_speed_tag
     navstate_tag = cfg.navstate
     output_folder = None
-    if folder_name:
-        output_folder = get_output_folder_name(cfg)
+    if folder_name is not None:
+        output_folder = get_output_folder_name(cfg, kind=folder_name)
     return phase_tags, speed_tags, navstate_tag, output_folder
 
 
@@ -915,6 +945,7 @@ common = dict(
     welch=False,
     spectrogram=False,
     spectrum=False,
+    psd_pypam=True,
     audio_export=True,
     plot_spectrogram=False,
 )
@@ -946,12 +977,29 @@ cfgs_speed = [
 
 # %%
 if __name__ == "__main__":
-    # phase_tags = []
+    ads_preprocessed, nav_episodes = run_preprocessing(
+        cfgs_speed[0]
+    )
+
+    results = {}
+
+    for run_cfg in cfgs_speed:
+        # Nettoyage indépendant pour chaque configuration
+        ads_clean = run_osekit_noise_removal(
+            run_cfg,
+            ads_preprocessed,
+            nav_episodes,
+        )
+        # Analyse PyPAM sur les WAV exportés
+        if run_cfg.psd_pypam:
+            run_pypam_psd_analysis(run_cfg)
+
+        results[run_cfg.get_speed_tag] = ads_clean
+
     # for run_cfg in cfgs_phase:
     #     ads, sds, phase_tag = run_osekit_cfg(run_cfg)
     #     run_pypam_psd_analysis(run_cfg)
-    #     phase_tags.append(phase_tag)
 
-    for run_cfg in cfgs_speed:
-        ads, sds, _ = run_osekit_cfg(run_cfg)
-        run_pypam_psd_analysis(run_cfg)
+
+
+    # todo run_tag()... ajouter les sortie dans un dictionnaire au fure et a mesure de la boucle
