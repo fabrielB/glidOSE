@@ -159,7 +159,8 @@ class WorkflowConfig:
     def nav(self):
         if self.nav_csv is None:
             raise ValueError("nav_csv must be set before reading navstate")
-        return pd.read_csv(self.nav_csv, parse_dates=["Timestamp"])
+        nav_ = pd.read_csv(self.nav_csv, parse_dates=["Timestamp"])
+        return nav_.sort_values("Timestamp").reset_index(drop=True)
 
     @property
     def output_fs(self) -> float:
@@ -212,11 +213,8 @@ class WorkflowConfig:
 ######################## DÉTECTION DES INTERVALLES BRUYANTS ########################
 def get_pilot_noise(noise_hist: pd.DataFrame) -> pd.DataFrame:
     """Intervalles de bruit du pilote (Ballast / Angular / Linear non nuls)."""
-
     noise_hist = noise_hist.sort_values("Timestamp").copy()
-
-    if noise_hist.empty:
-        return pd.DataFrame(columns=INTERVAL_COLUMNS)
+    assert not noise_hist.empty, "Le fichier csv d'historique des bruits de pilotage doit être non vide"
 
     zeros_mask = (
         noise_hist[["Ballast", "Angular", "Linear"]] == 0
@@ -390,11 +388,13 @@ def compute_mean_stw(
     nav,
     begin: pd.Timestamp,
     end: pd.Timestamp,
-    ) -> pd.DataFrame:
+    ) -> float:
     stw_ep = np.abs(compute_stw(nav.iloc[nav["Timestamp"].searchsorted(begin, "right"):
                                          nav["Timestamp"].searchsorted(end, "left")]))
+    if np.isnan(np.mean(stw_ep)):
+        raise ValueError( "Computed STW is NaN. Check if the navigation sampling period "
+        "is higher than the computation time interval.")
     return np.mean(stw_ep)
-
 
 def delay_noise_intervals(
     noise_intervals_: pd.DataFrame,
@@ -486,8 +486,8 @@ def delete_noise(noisy_intervals: pd.DataFrame,
     if speed_interval is not None:
         ad_stw = compute_mean_stw(nav,ad.begin,ad.end)
         if not speed_interval[0] < ad_stw < speed_interval[1]:
-            ad.items = AudioItem(file=None, begin=ad.begin, end=ad.end)
-
+            ad.items = [AudioItem(file=None, begin=ad.begin, end=ad.end)]
+            return
     relevant = noisy_intervals[
         (noisy_intervals[INTERVAL_COLUMNS[0]] < ad.end)
         & (noisy_intervals[INTERVAL_COLUMNS[1]] > ad.begin)
@@ -533,7 +533,7 @@ def clean_dataset(
     min_populated_ratio: float,
 ) -> list[AudioData]:
     """Exclut le bruit puis retire les data trop vides. Retourne les data retirées."""
-    if not noisy_intervals.empty:
+    if not noisy_intervals.empty or cfg.speed_interval is not None:
         for ad in ads.data:
             delete_noise(noisy_intervals, ad, speed_interval=cfg.speed_interval, nav=cfg.nav)
     return ads.remove_empty_data(threshold=min_populated_ratio)
