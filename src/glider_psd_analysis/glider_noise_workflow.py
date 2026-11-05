@@ -381,9 +381,7 @@ def get_episode_stw(nav: pd.DataFrame, nav_ep: pd.DataFrame) -> pd.DataFrame:
     for i in range(nav_ep.shape[0]):
         begin = nav_ep[INTERVAL_COLUMNS[0]].iloc[i]
         end = nav_ep[INTERVAL_COLUMNS[1]].iloc[i]
-        stw_ep = np.abs(compute_stw(nav.iloc[ nav["Timestamp"].searchsorted(begin, "right"):
-            nav["Timestamp"].searchsorted(end, "left")]))
-        mean_stw.append(np.mean(stw_ep))
+        mean_stw.append(compute_mean_stw(nav, begin, end))
     nav_ep['Average STW'] = mean_stw
     # todo détecter les vitesse NaN
     return nav_ep
@@ -446,7 +444,7 @@ def build_noisy_intervals(
     """Concatène les intervalles bruyants issus de la nav et de l'historique pilote."""
     parts = []
     if cfg.nav_csv is not None:
-        nav = pd.read_csv(cfg.nav_csv, parse_dates=["Timestamp"])
+        nav = cfg.nav
         parts.append(
             get_nav_noise(
                 nav,
@@ -529,6 +527,7 @@ def delete_noise(noisy_intervals: pd.DataFrame,
 
 
 def clean_dataset(
+    cfg: WorkflowConfig,
     ads: AudioDataset,
     noisy_intervals: pd.DataFrame,
     min_populated_ratio: float,
@@ -536,7 +535,7 @@ def clean_dataset(
     """Exclut le bruit puis retire les data trop vides. Retourne les data retirées."""
     if not noisy_intervals.empty:
         for ad in ads.data:
-            delete_noise(noisy_intervals, ad)
+            delete_noise(noisy_intervals, ad, speed_interval=cfg.speed_interval, nav=cfg.nav)
     return ads.remove_empty_data(threshold=min_populated_ratio)
 
 
@@ -789,7 +788,7 @@ def run_preprocessing(cfg: WorkflowConfig) -> tuple[AudioDataset, pd.DataFrame]:
     if cfg.nav_csv is None:
         nav_episodes = None
     else:
-        nav = pd.read_csv(cfg.nav_csv, parse_dates=["Timestamp"])
+        nav = cfg.nav
 
         nav_episodes = get_nav_episodes(
             nav,
@@ -817,6 +816,7 @@ def run_osekit_noise_removal(
     )
 
     removed = clean_dataset(
+        cfg,
         ads_work,
         noisy_intervals,
         cfg.min_populated_ratio,
@@ -1002,7 +1002,7 @@ cfgs_speed = [
 
 # %%
 if __name__ == "__main__":
-    ads_preprocessed, nav_episodes = run_preprocessing(
+    ads_preprocessed_, nav_epi = run_preprocessing(
         cfgs_speed[0]
     )
 
@@ -1012,8 +1012,8 @@ if __name__ == "__main__":
         # Nettoyage indépendant pour chaque configuration
         ads_clean = run_osekit_noise_removal(
             run_cfg,
-            ads_preprocessed,
-            nav_episodes,
+            ads_preprocessed_,
+            nav_epi,
         )
         # Analyse PyPAM sur les WAV exportés
         if run_cfg.psd_pypam:
