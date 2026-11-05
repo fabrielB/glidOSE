@@ -382,6 +382,14 @@ def get_episode_stw(nav: pd.DataFrame, nav_ep: pd.DataFrame) -> pd.DataFrame:
     # todo détecter les vitesse NaN
     return nav_ep
 
+def compute_mean_stw(
+    nav,
+    begin: pd.Timestamp,
+    end: pd.Timestamp,
+    ) -> pd.DataFrame:
+    stw_ep = np.abs(compute_stw(nav.iloc[nav["Timestamp"].searchsorted(begin, "right"):
+                                         nav["Timestamp"].searchsorted(end, "left")]))
+    return np.mean(stw_ep)
 
 
 def delay_noise_intervals(
