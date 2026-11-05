@@ -155,6 +155,12 @@ class WorkflowConfig:
         return "all" if all([self.nav_ascent, self.nav_descent]) or self.nav_csv is None \
             else "ascent" if self.nav_ascent else "descent"
 
+    @cached_property
+    def nav(self):
+        if self.nav_csv is None:
+            raise ValueError("nav_csv must be set before reading navstate")
+        return pd.read_csv(self.nav_csv, parse_dates=["Timestamp"])
+
     @property
     def output_fs(self) -> float:
         """Fréquence d'échantillonnage des audios exportés."""
