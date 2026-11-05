@@ -1,16 +1,66 @@
+from pathlib import Path
 import matplotlib as mpl
 import matplotlib.pyplot as plt
+import numpy as np
 import pypam
 import xarray as xr
-mpl.use("TkAgg")
-from src.glider_psd_analysis.glider_noise_workflow import PHASES
-# analyse des résultats par phase
-
-### plots ###
 from scipy.signal import find_peaks
-# # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\100_1min_CleanAudio_96kHz_ascent_2026\PSD_hmd_480000nfft_0.5overlap.nc")
-# # psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\PSD_hmd_all_audio_test_ascent_only.nc")
-# psd_hmb_data = xr.open_dataset(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM\1000_1min_CleanAudio_96kHz_descent_2026\PSD_hmd_480000nfft_0.5overlap.nc")
+from src.glider_psd_analysis.glider_noise_workflow import run_tag, cfgs_speed
+
+mpl.use("TkAgg")
+#%%
+###################### analyse des résultats par vitesse ############################
+tags = np.array([list(run_tag(cfg, folder_name='psd_pypam')) for cfg in cfgs_speed])
+folder = tags[:,3]
+speed = tags[:,1]
+
+fig, axs = plt.subplots(len(folder)//2,2, sharex=True, sharey=True, constrained_layout=True)
+axs = axs.flatten()
+
+fig.supxlabel("Frequency [Hz]")
+fig.supylabel("SPL [$dB re 1uPa^2/Hz$]")
+
+for p in range(len(folder)):
+    psd_hmd = xr.open_dataset(Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM")
+                              / folder[p] / "PSD_hmd_480000nfft_0.5overlap.nc")
+    pypam.plots.plot_spectrum_median(
+        psd_hmd,
+        ax=axs[p],
+        show=False,
+        log=True,
+        data_var="millidecade_bands",
+        frequency_coord="frequency_bins"
+    )
+    axs[p].set_title(f"speed {speed[p]}")
+    axs[p].set_xlim(2.5, 1000)
+    axs[p].set_ylim(60, 140)
+    axs[p].set_ylabel(None)
+    axs[p].set_xlabel(None)
+    ax = axs[p]
+    ax.set_axisbelow(True)
+    ax.grid(
+        True,
+        which="major",
+        axis="both",
+        color="gray",
+        linestyle="--",
+        linewidth=0.7,
+        alpha=0.7
+    )
+    ax.grid(
+        True,
+        which="minor",
+        axis="x",
+        color="gray",
+        linestyle=":",
+        linewidth=0.5,
+        alpha=0.3
+    )
+    plt.show()
+    #%%
+###################### analyse des résultats par phase ############################
+### plots ###
+
 fig1, axs1 = plt.subplots(2,3, constrained_layout=True)
 axs1=axs1.flatten()
 # fig2, axs2 = plt.subplots(2,3, constrained_layout=True)
@@ -64,16 +114,15 @@ for p, t_interval in enumerate(PHASES):
         linestyle=":",
         linewidth=0.5,
         alpha=0.3
-    )            # percentiles = [10, 50, 90]
-        # spd = pypam.utils.compute_spd(
-        #     psd_hmd, data_var="millidecade_bands", percentiles=percentiles, h=0.5,
-        # )
-        # pypam.plots.plot_spd(spd,
-        #                      ax=axs2[p],
-        #                      show=False)
+    )
+    # percentiles = [10, 50, 90]
+    # spd = pypam.utils.compute_spd(
+    #     psd_hmd, data_var="millidecade_bands", percentiles=percentiles, h=0.5,
+    # )
+    # pypam.plots.plot_spd(spd,
+    #                      ax=axs2[p],
+    #                      show=False)
 plt.show()
-# analyse des résultats par vitesse
-# a compléter ...
 
 
 
