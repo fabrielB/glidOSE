@@ -477,8 +477,19 @@ def build_noisy_intervals(
 
 # %%
 ######################## EXCLUSION DU BRUIT ########################
-def delete_noise(noisy_intervals: pd.DataFrame, ad: AudioData) -> None:
-    """Remplace (en place) les items bruyants de `ad` par des items vides."""
+def delete_noise(noisy_intervals: pd.DataFrame,
+                 ad: AudioData,
+                 speed_interval: list[float] = None,
+                 nav: pd.DataFrame = None,
+                 ) -> None:
+    """Remplace (en place) les items bruyants de `ad` par des items vides.
+    Si speed_interval est précisé dans la config tous les audiodatas qui ne respectent pas la
+     vitesse requise sont considérés comme bruyants."""
+    if speed_interval is not None:
+        ad_stw = compute_mean_stw(nav,ad.begin,ad.end)
+        if not speed_interval[0] < ad_stw < speed_interval[1]:
+            ad.items = AudioItem(file=None, begin=ad.begin, end=ad.end)
+
     relevant = noisy_intervals[
         (noisy_intervals[INTERVAL_COLUMNS[0]] < ad.end)
         & (noisy_intervals[INTERVAL_COLUMNS[1]] > ad.begin)
