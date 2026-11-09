@@ -98,6 +98,7 @@ class WorkflowConfig:
     nav_ascent: bool = True
     nav_descent: bool = True
     speed_interval: list[float] | None = None
+    granularity: str = "episode" # if 'episode' stw is averaged on an episode, if 'audiodata' averaged on an audiodata
     pilot_delay_s: float = 6.0
     min_duration_s: float | None = None
     pilot_noise_min_duration_s: float = 10.0
@@ -113,19 +114,13 @@ class WorkflowConfig:
     spectrogram: bool = False
     spectrum: bool = False  # matrices Sx en npz
     psd_pypam: bool = False
-    win_duration_s: float = 5.0  # durée de la fenêtre de Hann
-    overlap: float = 0.5  # voir note dans build_spectro_dataset
+    win_duration_s: float = 1.0  # durée de la fenêtre de Hann
+    overlap: float = 0  # voir note dans build_spectro_dataset
 
     # PyPAM SURVEY PARAMETERS
     bin_overlap: float = 0.0
     dc_subtract: bool = False
     bandwidth: list[float] | None = None
-    # band_lf = [50, 500]
-    # band_mf = [500, 2000]
-    # band_hf = [2000, 20000]
-    # band_list = [band_lf]
-    # temporal_features = ["rms", "sel", "aci"]
-    # frequency_features = ["third_octaves_levels"]
 
     # --- Tracé des figures : spectrogrammes ---
     plot_spectrogram: bool = False   # plots desired spectrograms
@@ -242,6 +237,7 @@ def select_episodes(
     episodes: pd.DataFrame,
     states: list[str],
     speed_interval: list[float] | None = None,
+    granularity: str | None = None,
 ) -> pd.DataFrame:
     """Épisodes à garder : bon état de navigation et, si demandé, bonne vitesse.
 
@@ -249,7 +245,7 @@ def select_episodes(
     sur une borne appartient à un seul intervalle.
     """
     selected = episodes[episodes["NavState"].isin(states)]
-    if speed_interval is not None:
+    if speed_interval is not None and granularity == "episode":
         lo, hi = speed_interval
         selected = selected[
             (selected["Average STW"] >= lo) & (selected["Average STW"] < hi)
@@ -293,6 +289,7 @@ def get_nav_noise(
     ascent: bool = True,
     speed_interval: list[float] | None = None,
     min_duration_s: float | None = None,
+    granularity: str | None = None,
 ) -> pd.DataFrame:
     """Intervalles bruyants de [begin, end] = tout ce qui n'est PAS un épisode retenu.
 
@@ -311,11 +308,11 @@ def get_nav_noise(
             nav,
             depth_lim=depth_lim,
             min_duration_s=min_duration_s,
-            with_stw=speed_interval is not None,
+            with_stw=speed_interval is not None and granularity == "episode",
         )
 
     states = (["Going up"] if ascent else []) + (["Going down"] if descent else [])
-    kept = select_episodes(episodes, states, speed_interval)
+    kept = select_episodes(episodes, states, speed_interval, granularity)
     return complement_intervals(kept, begin, end)
 
 def get_nav_episodes(
@@ -389,11 +386,34 @@ def compute_mean_stw(
     begin: pd.Timestamp,
     end: pd.Timestamp,
     ) -> float:
-    stw_ep = np.abs(compute_stw(nav.iloc[nav["Timestamp"].searchsorted(begin, "right"):
-                                         nav["Timestamp"].searchsorted(end, "left")]))
+
+    timestamps = nav["Timestamp"]
+
+    i_begin = timestamps.searchsorted(begin, side="right")
+    i_end = timestamps.searchsorted(end, side="left")
+    nav_ep = nav.iloc[i_begin:i_end]
+
+    # ###TEST###
+    # print(
+    #     f"AudioData : {begin} -> {end} | "
+    #     f"indices nav : {i_begin}:{i_end} | "
+    #     f"nav disponible : {nav['Timestamp'].iloc[0]} -> "
+    #     f"{nav['Timestamp'].iloc[-1]}"
+    # )
+    # ###TEST###
+    if nav_ep.empty:
+        raise ValueError(
+            f"Aucune donnée de navigation entre {begin} et {end} "
+            f"(indices {i_begin}:{i_end})."
+        )
+
+    stw_ep = np.abs(compute_stw(nav_ep))
+
     if np.isnan(np.mean(stw_ep)):
-        raise ValueError( "Computed STW is NaN. Check if the navigation sampling period "
-        "is higher than the computation time interval.")
+        raise ValueError(
+            f"STW calculée à NaN entre {begin} et {end}."
+        )
+
     return np.mean(stw_ep)
 
 def delay_noise_intervals(
@@ -456,6 +476,7 @@ def build_noisy_intervals(
                 ascent=cfg.nav_ascent,
                 speed_interval=cfg.speed_interval,
                 min_duration_s=cfg.min_duration_s,
+                granularity=cfg.granularity
             ),
         )
     if cfg.noise_history_csv is not None:
@@ -477,17 +498,11 @@ def build_noisy_intervals(
 ######################## EXCLUSION DU BRUIT ########################
 def delete_noise(noisy_intervals: pd.DataFrame,
                  ad: AudioData,
-                 speed_interval: list[float] = None,
-                 nav: pd.DataFrame = None,
                  ) -> None:
     """Remplace (en place) les items bruyants de `ad` par des items vides.
     Si speed_interval est précisé dans la config tous les audiodatas qui ne respectent pas la
      vitesse requise sont considérés comme bruyants."""
-    if speed_interval is not None:
-        ad_stw = compute_mean_stw(nav,ad.begin,ad.end)
-        if not speed_interval[0] < ad_stw < speed_interval[1]:
-            ad.items = [AudioItem(file=None, begin=ad.begin, end=ad.end)]
-            return
+
     relevant = noisy_intervals[
         (noisy_intervals[INTERVAL_COLUMNS[0]] < ad.end)
         & (noisy_intervals[INTERVAL_COLUMNS[1]] > ad.begin)
@@ -535,7 +550,11 @@ def clean_dataset(
     """Exclut le bruit puis retire les data trop vides. Retourne les data retirées."""
     if not noisy_intervals.empty or cfg.speed_interval is not None:
         for ad in ads.data:
-            delete_noise(noisy_intervals, ad, speed_interval=cfg.speed_interval, nav=cfg.nav)
+            delete_noise(noisy_intervals, ad)
+            if cfg.speed_interval is not None and cfg.granularity == 'audiodata' and ad.populated_ratio > min_populated_ratio:
+                ad_stw = compute_mean_stw(cfg.nav, ad.begin, ad.end)
+                if not cfg.speed_interval[0] < ad_stw <= cfg.speed_interval[1]:
+                    ad.items = [AudioItem(file=None, begin=ad.begin, end=ad.end)]
     return ads.remove_empty_data(threshold=min_populated_ratio)
 
 
@@ -730,6 +749,7 @@ def get_output_folder_name(cfg: WorkflowConfig, kind: str) -> Path:
             f"{cfg.output_fs / 1e3:g}kHz",
             cfg.navstate,
             cfg.get_speed_tag,
+            cfg.granularity,
             str(cfg.campain_year),
         )
         if part  # ignore les parties vides (pas de phase, pas de vitesse)
@@ -771,7 +791,12 @@ def export_outputs(
         welch_folder = get_output_folder_name(cfg, "welch")
         sds.write_welch(folder=welch_folder)
 
-
+# def print_dataset_bounds(label: str, ads: AudioDataset, cfg: WorkflowConfig):
+#     print(f"\n--- {label} ---")
+#     print(f"cfg.begin / cfg.end : {cfg.begin} -> {cfg.end}")
+#     print(f"ads.begin / ads.end : {ads.begin} -> {ads.end}")
+#     print(f"1er AudioData       : {ads.data[0].begin} -> {ads.data[0].end}")
+#     print(f"Dernier AudioData   : {ads.data[-1].begin} -> {ads.data[-1].end}")
 # %%
 ######################## WORKFLOW ########################
 def run_preprocessing(cfg: WorkflowConfig) -> tuple[AudioDataset, pd.DataFrame]:
@@ -784,6 +809,7 @@ def run_preprocessing(cfg: WorkflowConfig) -> tuple[AudioDataset, pd.DataFrame]:
         - end_to_end_db
     """
     ads_preprocessed = build_audio_dataset(cfg)
+
     print(f"{len(ads_preprocessed.data)} data de {cfg.data_duration} ; fs = {ads_preprocessed.sample_rate} Hz")
     if cfg.nav_csv is None:
         nav_episodes = None
@@ -935,71 +961,98 @@ def run_tag(cfg: WorkflowConfig,
 # %%
 ######################## PARAMÈTRES (à modifier) ########################
 # Phases de la campagne : (début, fin), en UTC
-PHASES = [
-    ("2026-02-10 06:10:00", "2026-02-12 05:45:00"),
-    ("2026-02-12 05:45:00", "2026-02-13 00:15:00"),
-    ("2026-02-13 00:15:00", "2026-02-15 12:25:00"),
-    ("2026-02-15 12:25:00", "2026-02-16 19:30:00"),
-    ("2026-02-16 19:30:00", "2026-02-17 17:25:00"),
-    ("2026-02-17 17:25:00", "2026-02-18 23:00:00"),
-]
-SPEED_INTERVALS = [[20,30], [30, 40], [40, 50], [50, 60]]
+# PHASES = [
+#     ("2026-02-10 06:10:00", "2026-02-12 05:45:00"),
+#     ("2026-02-12 05:45:00", "2026-02-13 00:15:00"),
+#     ("2026-02-13 00:15:00", "2026-02-15 12:25:00"),
+#     ("2026-02-15 12:25:00", "2026-02-16 19:30:00"),
+#     ("2026-02-16 19:30:00", "2026-02-17 17:25:00"),
+#     ("2026-02-17 17:25:00", "2026-02-18 23:00:00"),
+# ]
+SPEED_INTERVALS = [[spd0,spd0+3] for spd0 in range(15,65,3) ]
+ovlp = 0.8 # in %
+window_duration = 1 # in s
+spectro_bool = True
+psd_pypam_bool = False
+audio_export_bool = False
 
-MISSION_DIR = Path(
+MISSION_DIR_26 = Path(
     r"L:\acoustock\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026",
 )
+AUDIO_PATH_26 = Path("APRES_MISSION/ACOUSTIQUE/Data")
+NAV_PATH_26 = Path("APRES_MISSION/NAV/nav26.csv")
+
+MISSION_DIR_25 = Path(
+    r"L:\acoustock\DATASETS\GLIDER\DATA\MISSION_60_OHAGEODAMS_2025",
+)
+AUDIO_PATH_25 = Path("APRES_MISSION/SCIENCE/AUDIO")
+NAV_PATH_25 = Path("APRES_MISSION/NAV/nav25.csv")
+
 PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
 
-
-
+year = 2026
+if year==2025:
+    MISSION_DIR = MISSION_DIR_25  # choisir 25 ou 26 (ou 24)
+    AUDIO_PATH = AUDIO_PATH_25
+    NAV_PATH = NAV_PATH_25
+if year == 2026:
+    MISSION_DIR = MISSION_DIR_26  # choisir 25 ou 26 (ou 24)
+    AUDIO_PATH = AUDIO_PATH_26
+    NAV_PATH = NAV_PATH_26
 # Paramètres communs à toutes les configs
 common = dict(
-    audio_dir=MISSION_DIR / "APRES_MISSION" / "ACOUSTIQUE" / "Data",
+    audio_dir=MISSION_DIR / AUDIO_PATH,
     output_dir=PROJECT_DIR / "audio",
     calibration_file=PROJECT_DIR / "audio" / "GTI_M36_V0.csv",
     # exclusion du bruit (None pour désactiver)
-    nav_csv=MISSION_DIR / "APRES_MISSION" / "NAV" / "nav26.csv",
+    nav_csv=MISSION_DIR / NAV_PATH,
     noise_history_csv=MISSION_DIR / "APRES_MISSION" / "NAV" / "seaexplorer_noise_history.csv",
+    campain_year=year,
     resample_fs=None,  # ex. 2000 pour rééchantillonner à 2 kHz
     dc_subtract=True,
+    overlap=ovlp,
+    win_duration_s=window_duration,
     sensitivity_db=-200.2,  # hydrophone seul
     preamp_gain=25.5,
     freq_calibration_max_hz=60,
     first=None,
     last=None,  # None, None pour tout traiter
+    min_populated_ratio=0.9,
     welch=False,
-    spectrogram=False,
+    spectrogram=spectro_bool,
     spectrum=False,
-    psd_pypam=True,
-    audio_export=True,
+    psd_pypam=psd_pypam_bool,
+    audio_export=audio_export_bool,
     plot_spectrogram=False,
 )
 
-cfgs_phase = [
-    WorkflowConfig(
-        **common,
-        begin=pd.Timestamp(begin, tz="UTC"),
-        end=pd.Timestamp(end, tz="UTC"),
-        nav_ascent=ascent,
-        nav_descent=descent,
-        speed_interval=None
-    )
-    for i, (begin, end) in enumerate(PHASES)
-    for ascent, descent in [(True, False), (False, True)]
-]
 
 cfgs_speed = [
     WorkflowConfig(
         **common,
-        begin=pd.Timestamp("2026-02-10 06:10:00", tz="UTC"),
-        end=pd.Timestamp("2026-02-18 23:00:00", tz="UTC"),
+        begin=pd.Timestamp("2025-01-19 00:10:00", tz="UTC"),
+        end=pd.Timestamp("2025-01-28 20:10:00", tz="UTC"),
+        # begin=pd.Timestamp("2026-02-10 06:10:00", tz="UTC"),
+        # end=pd.Timestamp("2026-02-18 23:00:00", tz="UTC"),
         nav_ascent=True,
         nav_descent=True,
-        speed_interval=speed
+        speed_interval=speed,
+        granularity="audiodata",
     )
     for speed in SPEED_INTERVALS
 ]
-
+# cfgs_phase = [
+#     WorkflowConfig(
+#         **common,
+#         begin=pd.Timestamp(begin, tz="UTC"),
+#         end=pd.Timestamp(end, tz="UTC"),
+#         nav_ascent=ascent,
+#         nav_descent=descent,
+#         speed_interval=None
+#     )
+#     for i, (begin, end) in enumerate(PHASES)
+#     for ascent, descent in [(True, False), (False, True)]
+# ]
 # %%
 if __name__ == "__main__":
     ads_preprocessed_, nav_epi = run_preprocessing(
@@ -1007,7 +1060,7 @@ if __name__ == "__main__":
     )
 
     results = {}
-
+    ad_count = [] # traque le nombre d'audio data par vitesse
     for run_cfg in cfgs_speed:
         # Nettoyage indépendant pour chaque configuration
         ads_clean = run_osekit_noise_removal(
@@ -1015,12 +1068,15 @@ if __name__ == "__main__":
             ads_preprocessed_,
             nav_epi,
         )
+        ad_count.append(len(ads_clean.data))
+        print(len(ads_clean.data))
         # Analyse PyPAM sur les WAV exportés
         if run_cfg.psd_pypam:
             run_pypam_psd_analysis(run_cfg)
 
-        results[run_cfg.get_speed_tag] = ads_clean
-
+        results[run_cfg.get_speed_tag] = (ads_clean.begin,ads_clean.end)
+    print(ad_count)
+    print(results)
     # for run_cfg in cfgs_phase:
     #     ads, sds, phase_tag = run_osekit_cfg(run_cfg)
     #     run_pypam_psd_analysis(run_cfg)
