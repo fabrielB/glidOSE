@@ -13,14 +13,20 @@ mpl.use("TkAgg")
 tags = np.array([list(run_tag(cfg, folder_name='psd_pypam')) for cfg in cfgs_speed])
 folder = tags[:,3]
 speed = tags[:,1]
-
-fig, axs = plt.subplots(len(folder)//2,2, sharex=True, sharey=True, constrained_layout=True)
+colors = plt.cm.plasma(np.linspace(0,0.9,len(speed)))
+handles = []
+fig, axs = plt.subplots(len(folder)//2+1,2, sharex=True, sharey=True, constrained_layout=True)
 axs = axs.flatten()
-
 fig.supxlabel("Frequency [Hz]")
 fig.supylabel("SPL [$dB re 1uPa^2/Hz$]")
 
+
+fig_sol, ax_sol = plt.subplots()
+ax_sol.set_xlabel("Frequency [Hz]")
+ax_sol.set_ylabel("SPL [$dB re 1uPa^2/Hz$]")
+
 for p in range(len(folder)):
+    print(folder[p])
     psd_hmd = xr.open_dataset(Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM")
                               / folder[p] / "PSD_hmd_480000nfft_0.5overlap.nc")
     pypam.plots.plot_spectrum_median(
@@ -56,7 +62,48 @@ for p in range(len(folder)):
         linewidth=0.5,
         alpha=0.3
     )
-    plt.show()
+    n_lines_before = len(ax_sol.lines)
+
+    pypam.plots.plot_spectrum_median(
+        psd_hmd,
+        ax=ax_sol,
+        percentiles=[50,50],
+        show=False,
+        log=True,
+        data_var="millidecade_bands",
+        frequency_coord="frequency_bins",
+        c=colors[-(p+1)],
+    )
+    ax_sol.set_title(f"PSD with speeds")
+    ax_sol.set_xlim(2.5, 1000)
+    ax_sol.set_ylim(60, 140)
+    ax = ax_sol
+    ax.set_axisbelow(True)
+    ax.grid(
+        True,
+        which="major",
+        axis="both",
+        color="gray",
+        linestyle="--",
+        linewidth=0.7,
+        alpha=0.7
+    )
+    ax.grid(
+        True,
+        which="minor",
+        axis="x",
+        color="gray",
+        linestyle=":",
+        linewidth=0.5,
+        alpha=0.3
+    )
+    handles.extend(ax_sol.lines[n_lines_before:])
+
+ax_sol.legend(
+    handles=handles,
+    labels=[f"speed {s}" for s in speed],
+)
+plt.show()
     #%%
 ###################### analyse des résultats par phase ############################
 ### plots ###
