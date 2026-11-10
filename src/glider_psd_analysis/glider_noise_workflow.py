@@ -381,7 +381,7 @@ def get_episode_stw(nav: pd.DataFrame, nav_ep: pd.DataFrame) -> pd.DataFrame:
     # todo détecter les vitesse NaN
     return nav_ep
 
-def compute_mean_stw(
+def compute_speed_params(
     nav,
     begin: pd.Timestamp,
     end: pd.Timestamp,
@@ -408,13 +408,15 @@ def compute_mean_stw(
         )
 
     stw_ep = np.abs(compute_stw(nav_ep))
+    pitch_ep = nav_ep["Pitch"]
+    vz_ep = vertical_velocity(nav_ep)
 
     if np.isnan(np.mean(stw_ep)):
         raise ValueError(
             f"STW calculée à NaN entre {begin} et {end}."
         )
 
-    return np.mean(stw_ep)
+    return np.mean(stw_ep), pitch_ep, vz_ep
 
 def delay_noise_intervals(
     noise_intervals_: pd.DataFrame,
@@ -553,6 +555,8 @@ def clean_dataset(
             delete_noise(noisy_intervals, ad)
             if cfg.speed_interval is not None and cfg.granularity == 'audiodata' and ad.populated_ratio > min_populated_ratio:
                 ad_stw = compute_mean_stw(cfg.nav, ad.begin, ad.end)
+                ad_pitch =
+                ad_vz =
                 if not cfg.speed_interval[0] < ad_stw <= cfg.speed_interval[1]:
                     ad.items = [AudioItem(file=None, begin=ad.begin, end=ad.end)]
     return ads.remove_empty_data(threshold=min_populated_ratio)
