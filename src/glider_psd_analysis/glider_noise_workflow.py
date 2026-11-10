@@ -94,7 +94,7 @@ class WorkflowConfig:
     # --- Exclusion du bruit (None -> pas d'exclusion pour cette source) ---
     nav_csv: Path | None = None
     noise_history_csv: Path | None = None
-    nav_depth_limit: float = 100.0  # m
+    nav_depth_limit: float = 100.0  # profondeur en m, positive = sous l'eau et inversement
     nav_ascent: bool = True
     nav_descent: bool = True
     speed_interval: list[float] | None = None
@@ -321,7 +321,7 @@ def get_nav_episodes(
     min_duration_s: float | None = None,
     with_stw: bool = True
 ) -> pd.DataFrame:
-    """Distinction des épidsode de navigation valide (going up / going down et < depth_lim)
+    """Distinction des épidsode de navigation valide (going up / going down et < -depth_lim)
 
     Parameters
     ----------
@@ -958,7 +958,7 @@ def run_tag(cfg: WorkflowConfig,
 
 
 # %%
-######################## PARAMÈTRES (à modifier) ########################
+######################## PARAMÈTRES de config ########################
 
 year = 2026                # Année de la campagne
 
