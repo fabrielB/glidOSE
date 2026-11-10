@@ -562,14 +562,12 @@ def clean_dataset(
 ######################## CONSTRUCTION DES DATASETS ########################
 def build_audio_dataset(cfg: WorkflowConfig) -> AudioDataset:
     """Lit les fichiers audio et construit l'AudioDataset (reshapé, rééchantillonné)."""
-    # NB : on modifie le dict existant (et non `config.resample_quality_settings = {...}`)
-    # car audio_data.py a importé ce dict par son nom au moment de l'import.
 
+    # Modification des configs de resample par défaut d'Osekit
     config.resample_quality_settings.update(
         downsample=cfg.resample_quality,
         upsample=cfg.resample_quality,
     )
-
     audio_files = sorted(
         p
         for p in Path(cfg.audio_dir).rglob("*")
@@ -853,18 +851,19 @@ def run_osekit_noise_removal(
             "Aucune donnée ne satisfait les critères de nettoyage."
         )
 
-    print(f"{len(removed)} data retirées")
+    print(f"{len(removed)} datas de {cfg.data_duration}min retirées au total")
 
     ads_work.data = ads_work.data[cfg.first:cfg.last]
-
+    sds_work = build_spectro_dataset(ads_work, cfg) if cfg.spectral else None
     print(f"{len(ads_work.data)} data retenues pour l'export")
 
-    export_outputs(ads_work, None, cfg)
+    export_outputs(ads_work, sds_work, cfg)
 
     return ads_work
 
 def run_osekit_frequency_analysis(cfg: WorkflowConfig,ads: AudioDataset,) -> SpectroDataset:
-    sds = build_spectro_dataset(ads, cfg) if cfg.spectral else None
+    assert cfg.spectral, "La configuration ne demande aucune analyse spectrale veuillez revoir les paramètres"
+    sds = build_spectro_dataset(ads, cfg)
     export_outputs(ads, sds, cfg)
     plot_spectro(sds=sds, cfg=cfg)
     return sds
@@ -960,21 +959,29 @@ def run_tag(cfg: WorkflowConfig,
 
 # %%
 ######################## PARAMÈTRES (à modifier) ########################
+
+year = 2026                # Année de la campagne
+
 # Phases de la campagne : (début, fin), en UTC
-# PHASES = [
-#     ("2026-02-10 06:10:00", "2026-02-12 05:45:00"),
-#     ("2026-02-12 05:45:00", "2026-02-13 00:15:00"),
-#     ("2026-02-13 00:15:00", "2026-02-15 12:25:00"),
-#     ("2026-02-15 12:25:00", "2026-02-16 19:30:00"),
-#     ("2026-02-16 19:30:00", "2026-02-17 17:25:00"),
-#     ("2026-02-17 17:25:00", "2026-02-18 23:00:00"),
-# ]
+PHASES = [
+    ("2026-02-10 06:10:00", "2026-02-12 05:45:00"),
+    ("2026-02-12 05:45:00", "2026-02-13 00:15:00"),
+    ("2026-02-13 00:15:00", "2026-02-15 12:25:00"),
+    ("2026-02-15 12:25:00", "2026-02-16 19:30:00"),
+    ("2026-02-16 19:30:00", "2026-02-17 17:25:00"),
+    ("2026-02-17 17:25:00", "2026-02-18 23:00:00"),
+]
+
 SPEED_INTERVALS = [[spd0,spd0+3] for spd0 in range(15,65,3) ]
-ovlp = 0.8 # in %
+fs_rspl = 500 # Hz
+ovlp = 0.85 # in %
 window_duration = 1 # in s
 spectro_bool = True
 psd_pypam_bool = False
 audio_export_bool = False
+welch_bool = False
+spectrum_bool = False
+speed_ntrvl = None
 
 MISSION_DIR_26 = Path(
     r"L:\acoustock\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026",
@@ -990,16 +997,18 @@ NAV_PATH_25 = Path("APRES_MISSION/NAV/nav25.csv")
 
 PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
 
-year = 2026
 if year==2025:
     MISSION_DIR = MISSION_DIR_25  # choisir 25 ou 26 (ou 24)
     AUDIO_PATH = AUDIO_PATH_25
     NAV_PATH = NAV_PATH_25
-if year == 2026:
+    begin_cpg, end_cpg = pd.Timestamp("2025-01-19 00:10:00", tz="UTC"), pd.Timestamp("2025-01-28 20:10:00", tz="UTC")
+elif year == 2026:
     MISSION_DIR = MISSION_DIR_26  # choisir 25 ou 26 (ou 24)
     AUDIO_PATH = AUDIO_PATH_26
     NAV_PATH = NAV_PATH_26
-# Paramètres communs à toutes les configs
+    begin_cpg, end_cpg = pd.Timestamp("2026-02-10 06:10:00", tz="UTC"), pd.Timestamp("2026-02-18 23:00:00", tz="UTC")
+
+### Paramètres communs à toutes les configs ###
 common = dict(
     audio_dir=MISSION_DIR / AUDIO_PATH,
     output_dir=PROJECT_DIR / "audio",
@@ -1008,79 +1017,114 @@ common = dict(
     nav_csv=MISSION_DIR / NAV_PATH,
     noise_history_csv=MISSION_DIR / "APRES_MISSION" / "NAV" / "seaexplorer_noise_history.csv",
     campain_year=year,
-    resample_fs=None,  # ex. 2000 pour rééchantillonner à 2 kHz
     dc_subtract=True,
-    overlap=ovlp,
-    win_duration_s=window_duration,
     sensitivity_db=-200.2,  # hydrophone seul
     preamp_gain=25.5,
     freq_calibration_max_hz=60,
     first=None,
     last=None,  # None, None pour tout traiter
     min_populated_ratio=0.9,
-    welch=False,
-    spectrogram=spectro_bool,
-    spectrum=False,
-    psd_pypam=psd_pypam_bool,
-    audio_export=audio_export_bool,
     plot_spectrogram=False,
 )
 
+### Setup Config ###
+# Utiliser cette config pour verifier la validité des spectro utilisées pour l'analyse
+cfg_verif = WorkflowConfig(
+                **common,
+                begin=begin_cpg,
+                end=end_cpg,
+                nav_ascent=True,
+                nav_descent=True,
+                resample_fs=fs_rspl,  # ex. 2000 pour rééchantillonner à 2 kHz
+                overlap=ovlp,
+                win_duration_s=window_duration,
+                speed_interval=speed_ntrvl,
+                granularity="audiodata",
+                welch=welch_bool,
+                spectrogram=spectro_bool,
+                spectrum=spectrum_bool,
+                psd_pypam=psd_pypam_bool,
+                audio_export=audio_export_bool,
+            )
 
+# Utiliser cette config pour analyse les psd en fonction de leur vitesse associée
 cfgs_speed = [
     WorkflowConfig(
         **common,
-        begin=pd.Timestamp("2025-01-19 00:10:00", tz="UTC"),
-        end=pd.Timestamp("2025-01-28 20:10:00", tz="UTC"),
-        # begin=pd.Timestamp("2026-02-10 06:10:00", tz="UTC"),
-        # end=pd.Timestamp("2026-02-18 23:00:00", tz="UTC"),
+        begin=begin_cpg,
+        end=end_cpg,
         nav_ascent=True,
         nav_descent=True,
+        resample_fs=fs_rspl,  # ex. 2000 pour rééchantillonner à 2 kHz
+        overlap=ovlp,
+        win_duration_s=window_duration,
         speed_interval=speed,
         granularity="audiodata",
+        welch=welch_bool,
+        spectrogram=spectro_bool,
+        spectrum=spectrum_bool,
+        psd_pypam=psd_pypam_bool,
+        audio_export=audio_export_bool,
     )
     for speed in SPEED_INTERVALS
 ]
-# cfgs_phase = [
-#     WorkflowConfig(
-#         **common,
-#         begin=pd.Timestamp(begin, tz="UTC"),
-#         end=pd.Timestamp(end, tz="UTC"),
-#         nav_ascent=ascent,
-#         nav_descent=descent,
-#         speed_interval=None
-#     )
-#     for i, (begin, end) in enumerate(PHASES)
-#     for ascent, descent in [(True, False), (False, True)]
-# ]
+
+# Utiliser cette config pour analyse la campagne par phase
+cfgs_phase = [
+    WorkflowConfig(
+        **common,
+        begin=pd.Timestamp(begin, tz="UTC"),
+        end=pd.Timestamp(end, tz="UTC"),
+        nav_ascent=ascent,
+        nav_descent=descent,
+        speed_interval=None
+    )
+    for i, (begin, end) in enumerate(PHASES)
+    for ascent, descent in [(True, False), (False, True)]
+]
 # %%
 if __name__ == "__main__":
-    ads_preprocessed_, nav_epi = run_preprocessing(
-        cfgs_speed[0]
-    )
-
-    results = {}
-    ad_count = [] # traque le nombre d'audio data par vitesse
-    for run_cfg in cfgs_speed:
-        # Nettoyage indépendant pour chaque configuration
+    job = "verif"   # "verif", "speed" ou "phase"
+    if job == "verif":
+        ### Run verification de spectro ###
+        ads_preprocessed_, nav_epi = run_preprocessing(
+            cfg_verif,
+        )
         ads_clean = run_osekit_noise_removal(
-            run_cfg,
+            cfg_verif,
             ads_preprocessed_,
             nav_epi,
         )
-        ad_count.append(len(ads_clean.data))
-        print(len(ads_clean.data))
-        # Analyse PyPAM sur les WAV exportés
-        if run_cfg.psd_pypam:
-            run_pypam_psd_analysis(run_cfg)
 
-        results[run_cfg.get_speed_tag] = (ads_clean.begin,ads_clean.end)
-    print(ad_count)
-    print(results)
-    # for run_cfg in cfgs_phase:
-    #     ads, sds, phase_tag = run_osekit_cfg(run_cfg)
-    #     run_pypam_psd_analysis(run_cfg)
+    elif job == "speed":
+        ### Run analyse vitesse ###
+        ads_preprocessed_, nav_epi = run_preprocessing(
+            cfgs_speed[0]
+        )
+        results = {}
+        ad_count = [] # traque le nombre d'audio data par vitesse
+        for run_cfg in cfgs_speed:
+            # Nettoyage indépendant pour chaque configuration
+            ads_clean = run_osekit_noise_removal(
+                run_cfg,
+                ads_preprocessed_,
+                nav_epi,
+            )
+            ad_count.append(len(ads_clean.data))
+            # Analyse PyPAM sur les WAV exportés
+            if run_cfg.psd_pypam:
+                print(f"Lancement de l'analyse PyPAM sur {len(ads_clean.data)} audios.")
+                run_pypam_psd_analysis(run_cfg)
+
+            results[run_cfg.get_speed_tag] = (ads_clean.begin,ads_clean.end)
+        print(ad_count)
+        print(results)
+
+    # elif job == "phase":
+    # # for run_cfg in cfgs_phase:
+    # #     ads, sds, phase_tag = run_osekit_cfg(run_cfg)
+    # #     run_pypam_psd_analysis(run_cfg)
 
 
 
-    # todo run_tag()... ajouter les sortie dans un dictionnaire au fure et a mesure de la boucle
+    # todo run_tag()... ajouter les sortie dans un dictionnaire/json au fure et a mesure de la boucle
