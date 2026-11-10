@@ -10,8 +10,8 @@ Organisation, calquée sur le workflow audio :
 
 Exemple
 -------
->>> from nav_workflow import CAMPAIGN_2025, NavOutput, run
->>> run(CAMPAIGN_2025, NavOutput.POSITIVE_BY_DEPTH | NavOutput.GPS_TRACK)
+>> from nav_workflow import CAMPAIGN_2025, NavOutput, run
+>> run(CAMPAIGN_2025, NavOutput.POSITIVE_BY_DEPTH | NavOutput.GPS_TRACK)
 """
 
 from __future__ import annotations
@@ -52,101 +52,6 @@ plt.rcParams.update(
         "legend.fontsize": 9,
     },
 )
-
-
-# --------------------------------------------------------------------------- #
-# Configuration
-# --------------------------------------------------------------------------- #
-class NavOutput(Flag):
-    """Analyses à lancer (combinables avec ``|``)."""
-
-    TIMELINE = auto()
-    DETECTIONS_DEPTH = auto()
-    POSITIVE_BY_DEPTH = auto()
-    POSITIVE_BY_SPEED = auto()
-    NAVSTATE = auto()
-    GPS_TRACK = auto()
-    SURFACE_DRIFT = auto()
-    SPEED_PROFILE = auto()
-
-
-ALL_OUTPUTS = reduce(or_, NavOutput)
-
-
-@dataclass
-class NavConfig:
-    """Paramètres d'une campagne glider.
-
-    Parameters
-    ----------
-    name: str
-        Nom de la campagne (préfixe des figures exportées).
-    nav_csv: Path
-        Fichier de navigation (colonnes Timestamp, Lat, Lon, Depth, Pitch, yo, NavState).
-    detections_csv: Path | None
-        Détections au format APLOSE (start_datetime, end_datetime, label).
-    console_csv: Path | None
-        Log console du glider (séparateur ``;``, colonnes Date, Time, Cycle, Message).
-        Sert à déterminer l'état du pilote (auto/manuel).
-    bathy_tif: Path | None
-        Grille bathymétrique GEBCO (raster), pour le profil du fond.
-    contours_shp: Path | None
-        Shapefile de contours bathymétriques pour la carte.
-    contours_utm_zone, contours_southern: int, bool
-        CRS du shapefile (UTM) : doit correspondre à son fichier .prj.
-    yo_min, yo_max: int | None
-        Intervalle de yo analysé pour les vitesses (bornes incluses).
-    map_extent: tuple
-        (lon_min, lon_max, lat_min, lat_max) de la carte.
-    depth_resolution, max_depth, wave_depth: float
-        Tranches de profondeur (m) ; ``wave_depth`` absorbe l'incertitude en surface.
-    speed_resolution, max_speed: float
-        Tranches de vitesse (cm/s).
-    min_abs_pitch_deg: float
-        Les points avec |pitch| <= ce seuil donnent une STW NaN (division par sin(pitch)).
-    min_cycle_pilot: int
-        Cycles ignorés pour l'état du pilote (cycle <= valeur).
-    detection_label: str | None
-        Label tracé dans DETECTIONS_DEPTH (None = tous).
-    ticks: Timedelta
-        Pas des ticks de ``plot_detections_with_nav_data``.
-    depth_ylim: tuple | None
-        Limites y de DETECTIONS_DEPTH. None = (fond min, 50).
-    cauchy_like: bool
-        Si True, les vitesses sont calculées sur 10 min/heure (cf. ``get_cauchy_like_nav``).
-    no_surfacing_yos: tuple[int, ...]
-        yo sans remontée en surface (zones grisées sur le tracé de dérive).
-    output_dir: Path | None
-        Si renseigné, les figures sont sauvegardées en png dans ce dossier.
-    show: bool
-        Afficher les figures (sinon elles sont fermées après sauvegarde).
-    """
-
-    name: str
-    nav_csv: Path
-    detections_csv: Path | None = None
-    console_csv: Path | None = None
-    bathy_tif: Path | None = None
-    contours_shp: Path | None = None
-    contours_utm_zone: int = 37
-    contours_southern: bool = True
-    yo_min: int | None = None
-    yo_max: int | None = None
-    map_extent: tuple[float, float, float, float] = (77.0, 78.5, -38.0, -37.0)
-    depth_resolution: float = 250.0
-    max_depth: float = 1000.0
-    wave_depth: float = 3.0
-    speed_resolution: float = 5.0
-    max_speed: float = 70.0
-    min_abs_pitch_deg: float = 0.0
-    min_cycle_pilot: int = 5
-    detection_label: str | None = "Australian pygmy blue whale song"
-    ticks: Timedelta = Timedelta("1D")
-    depth_ylim: tuple[float, float] | None = None
-    cauchy_like: bool = False
-    no_surfacing_yos: tuple[int, ...] = ()
-    output_dir: Path | None = None
-    show: bool = True
 
 
 # --------------------------------------------------------------------------- #
@@ -337,6 +242,101 @@ def get_surfacings(nav: DataFrame) -> tuple[DataFrame, DataFrame]:
         ([np.nan], geodist(last[:-1], first[1:], metric="meter")),
     )
     return surf, transmitting
+
+
+# --------------------------------------------------------------------------- #
+# Configuration
+# --------------------------------------------------------------------------- #
+class NavOutput(Flag):
+    """Analyses à lancer (combinables avec ``|``)."""
+
+    TIMELINE = auto()
+    DETECTIONS_DEPTH = auto()
+    POSITIVE_BY_DEPTH = auto()
+    POSITIVE_BY_SPEED = auto()
+    NAVSTATE = auto()
+    GPS_TRACK = auto()
+    SURFACE_DRIFT = auto()
+    SPEED_PROFILE = auto()
+
+
+ALL_OUTPUTS = reduce(or_, NavOutput)
+
+
+@dataclass
+class NavConfig:
+    """Paramètres d'une campagne glider.
+
+    Parameters
+    ----------
+    name: str
+        Nom de la campagne (préfixe des figures exportées).
+    nav_csv: Path
+        Fichier de navigation (colonnes Timestamp, Lat, Lon, Depth, Pitch, yo, NavState).
+    detections_csv: Path | None
+        Détections au format APLOSE (start_datetime, end_datetime, label).
+    console_csv: Path | None
+        Log console du glider (séparateur ``;``, colonnes Date, Time, Cycle, Message).
+        Sert à déterminer l'état du pilote (auto/manuel).
+    bathy_tif: Path | None
+        Grille bathymétrique GEBCO (raster), pour le profil du fond.
+    contours_shp: Path | None
+        Shapefile de contours bathymétriques pour la carte.
+    contours_utm_zone, contours_southern: int, bool
+        CRS du shapefile (UTM) : doit correspondre à son fichier .prj.
+    yo_min, yo_max: int | None
+        Intervalle de yo analysé pour les vitesses (bornes incluses).
+    map_extent: tuple
+        (lon_min, lon_max, lat_min, lat_max) de la carte.
+    depth_resolution, max_depth, wave_depth: float
+        Tranches de profondeur (m) ; ``wave_depth`` absorbe l'incertitude en surface.
+    speed_resolution, max_speed: float
+        Tranches de vitesse (cm/s).
+    min_abs_pitch_deg: float
+        Les points avec |pitch| <= ce seuil donnent une STW NaN (division par sin(pitch)).
+    min_cycle_pilot: int
+        Cycles ignorés pour l'état du pilote (cycle <= valeur).
+    detection_label: str | None
+        Label tracé dans DETECTIONS_DEPTH (None = tous).
+    ticks: Timedelta
+        Pas des ticks de ``plot_detections_with_nav_data``.
+    depth_ylim: tuple | None
+        Limites y de DETECTIONS_DEPTH. None = (fond min, 50).
+    cauchy_like: bool
+        Si True, les vitesses sont calculées sur 10 min/heure (cf. ``get_cauchy_like_nav``).
+    no_surfacing_yos: tuple[int, ...]
+        yo sans remontée en surface (zones grisées sur le tracé de dérive).
+    output_dir: Path | None
+        Si renseigné, les figures sont sauvegardées en png dans ce dossier.
+    show: bool
+        Afficher les figures (sinon elles sont fermées après sauvegarde).
+    """
+
+    name: str
+    nav_csv: Path
+    detections_csv: Path | None = None
+    console_csv: Path | None = None
+    bathy_tif: Path | None = None
+    contours_shp: Path | None = None
+    contours_utm_zone: int = 37
+    contours_southern: bool = True
+    yo_min: int | None = None
+    yo_max: int | None = None
+    map_extent: tuple[float, float, float, float] = (77.0, 78.5, -38.0, -37.0)
+    depth_resolution: float = 250.0
+    max_depth: float = 1000.0
+    wave_depth: float = 3.0
+    speed_resolution: float = 5.0
+    max_speed: float = 70.0
+    min_abs_pitch_deg: float = 0.0
+    min_cycle_pilot: int = 5
+    detection_label: str | None = "Australian pygmy blue whale song"
+    ticks: Timedelta = Timedelta("1D")
+    depth_ylim: tuple[float, float] | None = None
+    cauchy_like: bool = False
+    no_surfacing_yos: tuple[int, ...] = ()
+    output_dir: Path | None = None
+    show: bool = True
 
 
 # --------------------------------------------------------------------------- #
@@ -629,10 +629,20 @@ def run(config: NavConfig, outputs: NavOutput = ALL_OUTPUTS) -> NavAnalysis:
 # --------------------------------------------------------------------------- #
 # Campagnes
 # --------------------------------------------------------------------------- #
-_ROOT = Path(r"L:\acoustock\Bioacoustique\DATASETS")
+_ROOT = Path(r"L:\acoustock\DATASETS")
 _BATHY = Path(r"U:\STAGE_GLIDER\ANALYSE\data\depth_grid.tif")
 _CONTOURS = _ROOT / "OHAGEODAMS" / "carto" / "layers" / "bathy_contours.shp"
 
+_M58 = _ROOT / "GLIDER" / "DATA" / "MISSION_58_OHAGEODAMS_2024"
+CAMPAIGN_2024 = NavConfig(
+    name="M058_2024",
+    nav_csv=_M58 / "APRES_MISSION" / "NAV" / "nav24.csv",
+    console_csv=_M58 / "APRES_MISSION" / "NAV" / "SEA034_M058.console.csv",
+    detections_csv=_M58 / "ANALYSES" / "APLOSE" / "2024BF_sortedresults.csv",
+    bathy_tif=_BATHY,
+    contours_shp=_CONTOURS,
+    yo_min=???,
+)
 _M60 = _ROOT / "GLIDER" / "DATA" / "MISSION_60_OHAGEODAMS_2025"
 CAMPAIGN_2025 = NavConfig(
     name="M060_2025",
