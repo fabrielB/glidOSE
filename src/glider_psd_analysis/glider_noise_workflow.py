@@ -958,135 +958,155 @@ def run_tag(cfg: WorkflowConfig,
         output_folder = get_output_folder_name(cfg, kind=folder_name)
     return phase_tags, speed_tags, navstate_tag, output_folder
 
-
 # %%
-######################## PARAMÈTRES de config ########################
+######################## CHEMINS D'ACCES DE LA CAMPAGNE ########################
 
-year = 2026                # Année de la campagne
+def run_config_dir(df_campain: pd.DataFrame, year: str):
+    year_short = year[-2:]
+    campaign_ = df_campain.loc[df_campain["year"] == year]
 
-# Phases de la campagne : (début, fin), en UTC
-PHASES = [
-    ("2026-02-10 06:10:00", "2026-02-12 05:45:00"),
-    ("2026-02-12 05:45:00", "2026-02-13 00:15:00"),
-    ("2026-02-13 00:15:00", "2026-02-15 12:25:00"),
-    ("2026-02-15 12:25:00", "2026-02-16 19:30:00"),
-    ("2026-02-16 19:30:00", "2026-02-17 17:25:00"),
-    ("2026-02-17 17:25:00", "2026-02-18 23:00:00"),
-]
+    mission_num = campaign_["mission_number"].iloc[0]
+    MISSION_NAME = f"MISSION_{mission_num}_OHAGEODAMS_{year}"
+    MISSION_DIR_ = Path(
+        r"L:\acoustock\DATASETS\GLIDER\DATA") / MISSION_NAME
+    AUDIO_PATH_ = Path("APRES_MISSION/SCIENCE/AUDIO")
+    NAV_PATH_ = Path(f"APRES_MISSION/NAV/nav{year_short}.csv")
+    return MISSION_DIR_, AUDIO_PATH_, NAV_PATH_
 
-SPEED_INTERVALS = [[spd0,spd0+3] for spd0 in range(15,65,3) ]
-fs_rspl = 500 # Hz
-ovlp = 0.85 # in %
-window_duration = 1 # in s
-spectro_bool = True
-psd_pypam_bool = False
-audio_export_bool = False
-welch_bool = False
-spectrum_bool = False
-speed_ntrvl = None
+def read_campaign_info(csv_path: Path, year: str)-> dict:
+    if not csv_path.exists():
+        dico_campain = dict(
+            year=('2024','2025','2026'),
+            mission_number=(58,60,62),
+            begin_cpg=(pd.Timestamp("2024-02-24 10:00:00", tz="UTC"),pd.Timestamp("2025-01-19 00:10:00", tz="UTC"),pd.Timestamp("2026-02-10 06:10:00", tz="UTC")),
+            end_cpg=(pd.Timestamp("2024-03-01 05:10:00", tz="UTC"),pd.Timestamp("2025-01-28 20:10:00", tz="UTC"),pd.Timestamp("2026-02-18 23:00:00", tz="UTC")),
+        )
+        df_campain = pd.DataFrame(dico_campain)
+        df_campain.to_csv(csv_path, index=False)
+    else:
+        print("Reading campain infos from info_campaigns.csv file in folder")
+        df_campain = pd.read_csv(csv_path, dtype={"year": str})
+        df_campain["begin_cpg"] = pd.to_datetime(df_campain["begin_cpg"], utc=True)
+        df_campain["end_cpg"] = pd.to_datetime(df_campain["end_cpg"], utc=True)
+    campaign = df_campain.loc[df_campain["year"] == year]
 
-MISSION_DIR_26 = Path(
-    r"L:\acoustock\DATASETS\GLIDER\DATA\MISSION_62_OHAGEODAMS_2026",
-)
-AUDIO_PATH_26 = Path("APRES_MISSION/ACOUSTIQUE/Data")
-NAV_PATH_26 = Path("APRES_MISSION/NAV/nav26.csv")
+    return dict(mission_dir=run_config_dir(df_campain, year)[0],
+                audio_path=run_config_dir(df_campain, year)[1],
+                nav_path=run_config_dir(df_campain, year)[2],
+                campaign_ = df_campain.loc[df_campain["year"] == year],
+                begin_cpg=campaign["begin_cpg"].iloc[0],
+                end_cpg=campaign["end_cpg"].iloc[0])
 
-MISSION_DIR_25 = Path(
-    r"L:\acoustock\DATASETS\GLIDER\DATA\MISSION_60_OHAGEODAMS_2025",
-)
-AUDIO_PATH_25 = Path("APRES_MISSION/SCIENCE/AUDIO")
-NAV_PATH_25 = Path("APRES_MISSION/NAV/nav25.csv")
 
-PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
-
-if year==2025:
-    MISSION_DIR = MISSION_DIR_25  # choisir 25 ou 26 (ou 24)
-    AUDIO_PATH = AUDIO_PATH_25
-    NAV_PATH = NAV_PATH_25
-    begin_cpg, end_cpg = pd.Timestamp("2025-01-19 00:10:00", tz="UTC"), pd.Timestamp("2025-01-28 20:10:00", tz="UTC")
-elif year == 2026:
-    MISSION_DIR = MISSION_DIR_26  # choisir 25 ou 26 (ou 24)
-    AUDIO_PATH = AUDIO_PATH_26
-    NAV_PATH = NAV_PATH_26
-    begin_cpg, end_cpg = pd.Timestamp("2026-02-10 06:10:00", tz="UTC"), pd.Timestamp("2026-02-18 23:00:00", tz="UTC")
-
-### Paramètres communs à toutes les configs ###
-common = dict(
-    audio_dir=MISSION_DIR / AUDIO_PATH,
-    output_dir=PROJECT_DIR / "audio",
-    calibration_file=PROJECT_DIR / "audio" / "GTI_M36_V0.csv",
-    # exclusion du bruit (None pour désactiver)
-    nav_csv=MISSION_DIR / NAV_PATH,
-    noise_history_csv=MISSION_DIR / "APRES_MISSION" / "NAV" / "seaexplorer_noise_history.csv",
-    campain_year=year,
-    dc_subtract=True,
-    sensitivity_db=-200.2,  # hydrophone seul
-    preamp_gain=25.5,
-    freq_calibration_max_hz=60,
-    first=None,
-    last=None,  # None, None pour tout traiter
-    min_populated_ratio=0.9,
-    plot_spectrogram=False,
-)
-
-### Setup Config ###
-# Utiliser cette config pour verifier la validité des spectro utilisées pour l'analyse
-cfg_verif = WorkflowConfig(
-                **common,
-                begin=begin_cpg,
-                end=end_cpg,
-                nav_ascent=True,
-                nav_descent=True,
-                resample_fs=fs_rspl,  # ex. 2000 pour rééchantillonner à 2 kHz
-                overlap=ovlp,
-                win_duration_s=window_duration,
-                speed_interval=speed_ntrvl,
-                granularity="audiodata",
-                welch=welch_bool,
-                spectrogram=spectro_bool,
-                spectrum=spectrum_bool,
-                psd_pypam=psd_pypam_bool,
-                audio_export=audio_export_bool,
-            )
-
-# Utiliser cette config pour analyse les psd en fonction de leur vitesse associée
-cfgs_speed = [
-    WorkflowConfig(
-        **common,
-        begin=begin_cpg,
-        end=end_cpg,
-        nav_ascent=True,
-        nav_descent=True,
-        resample_fs=fs_rspl,  # ex. 2000 pour rééchantillonner à 2 kHz
-        overlap=ovlp,
-        win_duration_s=window_duration,
-        speed_interval=speed,
-        granularity="audiodata",
-        welch=welch_bool,
-        spectrogram=spectro_bool,
-        spectrum=spectrum_bool,
-        psd_pypam=psd_pypam_bool,
-        audio_export=audio_export_bool,
-    )
-    for speed in SPEED_INTERVALS
-]
-
-# Utiliser cette config pour analyse la campagne par phase
-cfgs_phase = [
-    WorkflowConfig(
-        **common,
-        begin=pd.Timestamp(begin, tz="UTC"),
-        end=pd.Timestamp(end, tz="UTC"),
-        nav_ascent=ascent,
-        nav_descent=descent,
-        speed_interval=None
-    )
-    for i, (begin, end) in enumerate(PHASES)
-    for ascent, descent in [(True, False), (False, True)]
-]
 # %%
 if __name__ == "__main__":
-    job = "verif"   # "verif", "speed" ou "phase"
+    csv_path = Path(r"../../audio/info_campaigns.csv")
+    year = input("Année de la campagne : ")
+    PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
+
+    info_cpg = read_campaign_info(csv_path, year)
+    MISSION_DIR = info_cpg["mission_dir"]
+    AUDIO_PATH = info_cpg["audio_path"]
+    NAV_PATH = info_cpg["nav_path"]
+    begin_cpg = info_cpg["begin_cpg"]
+    end_cpg = info_cpg["end_cpg"]
+    # Phases de la campagne : (début, fin), en UTC
+    PHASES = [
+        ("2026-02-10 06:10:00", "2026-02-12 05:45:00"),
+        ("2026-02-12 05:45:00", "2026-02-13 00:15:00"),
+        ("2026-02-13 00:15:00", "2026-02-15 12:25:00"),
+        ("2026-02-15 12:25:00", "2026-02-16 19:30:00"),
+        ("2026-02-16 19:30:00", "2026-02-17 17:25:00"),
+        ("2026-02-17 17:25:00", "2026-02-18 23:00:00"),
+    ]
+
+    SPEED_INTERVALS = [[spd0,spd0+3] for spd0 in range(15,65,3) ]
+    fs_rspl = 500 # Hz
+    ovlp = 0.85 # in %
+    window_duration = 1 # in s
+    spectro_bool = True
+    psd_pypam_bool = False
+    audio_export_bool = False
+    welch_bool = False
+    spectrum_bool = False
+    speed_ntrvl = None
+
+    ### Paramètres communs à toutes les configs ###
+    common = dict(
+        audio_dir=MISSION_DIR / AUDIO_PATH,
+        output_dir=PROJECT_DIR / "audio",
+        calibration_file=PROJECT_DIR / "audio" / "GTI_M36_V0.csv",
+        # exclusion du bruit (None pour désactiver)
+        nav_csv=MISSION_DIR / NAV_PATH,
+        noise_history_csv=MISSION_DIR / "APRES_MISSION" / "NAV" / "seaexplorer_noise_history.csv",
+        campain_year=year,
+        dc_subtract=True,
+        sensitivity_db=-200.2,  # hydrophone seul
+        preamp_gain=25.5,
+        freq_calibration_max_hz=60,
+        first=None,
+        last=None,  # None, None pour tout traiter
+        min_populated_ratio=0.9,
+        plot_spectrogram=False,
+    )
+
+    ### Setup Config ###
+    # Utiliser cette config pour verifier la validité des spectro utilisées pour l'analyse
+    cfg_verif = WorkflowConfig(
+                    **common,
+                    begin=begin_cpg,
+                    end=end_cpg,
+                    nav_ascent=True,
+                    nav_descent=True,
+                    resample_fs=fs_rspl,  # ex. 2000 pour rééchantillonner à 2 kHz
+                    overlap=ovlp,
+                    win_duration_s=window_duration,
+                    speed_interval=speed_ntrvl,
+                    granularity="audiodata",
+                    welch=welch_bool,
+                    spectrogram=spectro_bool,
+                    spectrum=spectrum_bool,
+                    psd_pypam=psd_pypam_bool,
+                    audio_export=audio_export_bool,
+                )
+
+    # Utiliser cette config pour analyse les psd en fonction de leur vitesse associée
+    cfgs_speed = [
+        WorkflowConfig(
+            **common,
+            begin=begin_cpg,
+            end=end_cpg,
+            nav_ascent=True,
+            nav_descent=True,
+            resample_fs=fs_rspl,  # ex. 2000 pour rééchantillonner à 2 kHz
+            overlap=ovlp,
+            win_duration_s=window_duration,
+            speed_interval=speed,
+            granularity="audiodata",
+            welch=welch_bool,
+            spectrogram=spectro_bool,
+            spectrum=spectrum_bool,
+            psd_pypam=psd_pypam_bool,
+            audio_export=audio_export_bool,
+        )
+        for speed in SPEED_INTERVALS
+    ]
+
+    # Utiliser cette config pour analyse la campagne par phase
+    cfgs_phase = [
+        WorkflowConfig(
+            **common,
+            begin=pd.Timestamp(begin, tz="UTC"),
+            end=pd.Timestamp(end, tz="UTC"),
+            nav_ascent=ascent,
+            nav_descent=descent,
+            speed_interval=None
+        )
+        for i, (begin, end) in enumerate(PHASES)
+        for ascent, descent in [(True, False), (False, True)]
+    ]
+    ####################################### Execution des configs ######################################################
+    job = input("Choisissez la config (verif, speed ou phase): ")   # "verif", "speed" ou "phase"
     if job == "verif":
         ### Run verification de spectro ###
         ads_preprocessed_, nav_epi = run_preprocessing(
@@ -1129,4 +1149,3 @@ if __name__ == "__main__":
 
 
 
-    # todo run_tag()... ajouter les sortie dans un dictionnaire/json au fure et a mesure de la boucle
