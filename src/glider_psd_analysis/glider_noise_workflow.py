@@ -121,7 +121,7 @@ class WorkflowConfig:
     spectrum: bool = False  # matrices Sx en npz
     psd_pypam: bool = False
     win_duration_s: float = 1.0  # durée de la fenêtre de Hann
-    overlap: float = 0
+    overlap: float = 0.0
 
     # --- PyPAM SURVEY PARAMETERS ---
     bin_overlap: float = 0.0
@@ -873,9 +873,11 @@ def run_osekit_noise_removal(
     )
 
     if not ads_work.data:
-        raise ValueError(
-            "Aucune donnée ne satisfait les critères de nettoyage."
-        )
+        print("Aucune donnée ne satisfait les critères de nettoyage.")
+        # raise ValueError(
+        #     "Aucune donnée ne satisfait les critères de nettoyage."
+        # )
+        return ads_work, df_speed
 
     print(f"{len(removed)} datas de {cfg.data_duration}min retirées au total")
 
