@@ -17,7 +17,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 import copy
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 # from os import mkdir
 from pathlib import Path
 from functools import cached_property
@@ -47,10 +47,16 @@ import pyhydrophone as pyhy
 import pypam
 import xarray as xr
 
-from src.glider_psd_analysis.nav_analysis import compute_stw, vertical_velocity
+from src.glider_psd_analysis.nav_analysis_workflow import compute_stw, vertical_velocity
 
 INTERVAL_COLUMNS = ["Beginning timestamps", "End timestamps"]
+SPEED_KEYS = ("stw", "pitch", "vz")
+EPISODE_COLUMNS = {"stw": "Average STW", "pitch": "Average Pitch", "vz": "Average Vz"}
+SPEED_UNITS = {"stw": "cm.s-1", "pitch": "deg", "vz": "cm.s-1"}
 
+def within(x, lo: float, hi: float):
+    """Test sur l'intervalle semi-ouvert [lo, hi[ (scalaire ou Series)."""
+    return (x >= lo) & (x < hi)
 
 # %%
 ######################## PARAMÈTRES (structure) ########################
@@ -77,7 +83,7 @@ class WorkflowConfig:
     # --- Calibration (dB re 1V/µPa, tension pleine échelle de l'ADC en V) ---
     sensitivity_db: float = -200.2
     preamp_gain: float = 25.5
-    adc_voltage: float = 2.5
+    adc_voltage: float = 2.5  # Volts
     freq_calibration_max_hz: float | None = 100.0  # fréquence max jusqu'a laquelle la calibration fréquentielle est
                                                    # appliquée, None -> correction sur toute la bande.
     # Remarque : la sensibilité renseignée dans Trac correspond à la somme de la sensibilité de l'hydrophone et du preamp
@@ -97,7 +103,7 @@ class WorkflowConfig:
     nav_depth_limit: float = 100.0  # profondeur en m, positive = sous l'eau et inversement
     nav_ascent: bool = True
     nav_descent: bool = True
-    speed_interval: list[float] | None = None
+    speed_criteria: dict = field(default_factory=lambda: dict(stw=None, pitch=None, vz=None)),
     granularity: str = "episode" # if 'episode' stw is averaged on an episode, if 'audiodata' averaged on an audiodata
     pilot_delay_s: float = 6.0
     min_duration_s: float | None = None
@@ -115,16 +121,15 @@ class WorkflowConfig:
     spectrum: bool = False  # matrices Sx en npz
     psd_pypam: bool = False
     win_duration_s: float = 1.0  # durée de la fenêtre de Hann
-    overlap: float = 0  # voir note dans build_spectro_dataset
+    overlap: float = 0
 
-    # PyPAM SURVEY PARAMETERS
+    # --- PyPAM SURVEY PARAMETERS ---
     bin_overlap: float = 0.0
     dc_subtract: bool = False
     bandwidth: list[float] | None = None
 
     # --- Tracé des figures : spectrogrammes ---
     plot_spectrogram: bool = False   # plots desired spectrograms
-    plot_psd: bool = False           # plots desired psd
     start_plot: int=0                # index of first audiodata to plot
     stop_plot: int=None              # index of last audiodata to plots
 
@@ -198,11 +203,23 @@ class WorkflowConfig:
             parts.append(f"idx{first}-{last}")
 
         return "_".join(parts)
+
+    def __post_init__(self) -> None:
+        unknown = set(self.speed_criteria) - set(SPEED_KEYS)
+        if unknown:
+            raise ValueError(f"Clés inconnues dans speed_criteria : {sorted(unknown)}")
+
+    @property
+    def active_criteria(self) -> dict[str, list[float]]:
+        """Seuls les critères renseignés (clé absente ou None = ignoré)."""
+        return {k: v for k, v in self.speed_criteria.items() if v is not None}
+
     @property
     def get_speed_tag(self) -> str:
-        """Identifiant de vitesse utilisable dans un nom de fichier"""
-        return f'{self.speed_interval[0]}-{self.speed_interval[1]}cm.s-1' if self.speed_interval is not None else ""
-
+        return "_".join(
+            f"{k}{lo}-{hi}{SPEED_UNITS[k]}"
+            for k, (lo, hi) in self.active_criteria.items()
+        )
 
 # %%
 ######################## DÉTECTION DES INTERVALLES BRUYANTS ########################
@@ -236,20 +253,16 @@ def get_pilot_noise(noise_hist: pd.DataFrame) -> pd.DataFrame:
 def select_episodes(
     episodes: pd.DataFrame,
     states: list[str],
-    speed_interval: list[float] | None = None,
+    speed_criteria: dict | None = None,
     granularity: str | None = None,
 ) -> pd.DataFrame:
-    """Épisodes à garder : bon état de navigation et, si demandé, bonne vitesse.
-
-    La vitesse est testée sur l'intervalle semi-ouvert [lo, hi[ : une valeur pile
-    sur une borne appartient à un seul intervalle.
+    """
+    Épisodes à garder : bon état de navigation et, si demandé, bonne stw/pitch/vz.
     """
     selected = episodes[episodes["NavState"].isin(states)]
-    if speed_interval is not None and granularity == "episode":
-        lo, hi = speed_interval
-        selected = selected[
-            (selected["Average STW"] >= lo) & (selected["Average STW"] < hi)
-        ]
+    if speed_criteria and granularity == "episode":
+        for key, (lo, hi) in speed_criteria.items():
+            selected = selected[within(selected[EPISODE_COLUMNS[key]], lo, hi)]
     return selected.sort_values(INTERVAL_COLUMNS[0]).reset_index(drop=True)
 
 
@@ -287,7 +300,7 @@ def get_nav_noise(
     depth_lim: float = 50,
     descent: bool = True,
     ascent: bool = True,
-    speed_interval: list[float] | None = None,
+    speed_criteria: dict | None = None,
     min_duration_s: float | None = None,
     granularity: str | None = None,
 ) -> pd.DataFrame:
@@ -308,18 +321,18 @@ def get_nav_noise(
             nav,
             depth_lim=depth_lim,
             min_duration_s=min_duration_s,
-            with_stw=speed_interval is not None and granularity == "episode",
+            with_spd_criteria=bool(speed_criteria) and granularity == "episode",
         )
 
     states = (["Going up"] if ascent else []) + (["Going down"] if descent else [])
-    kept = select_episodes(episodes, states, speed_interval, granularity)
+    kept = select_episodes(episodes, states, speed_criteria, granularity)
     return complement_intervals(kept, begin, end)
 
 def get_nav_episodes(
     nav: pd.DataFrame,
     depth_lim: float = 50,
     min_duration_s: float | None = None,
-    with_stw: bool = True
+    with_spd_criteria: bool = True
 ) -> pd.DataFrame:
     """Distinction des épidsode de navigation valide (going up / going down et < -depth_lim)
 
@@ -365,28 +378,29 @@ def get_nav_episodes(
     nav_episodes = nav_episodes.loc[
         duration_s >= min_duration_s
         ].reset_index(drop=True)
-    if with_stw:
-        nav_episodes = get_episode_stw(nav, nav_episodes)
+    if with_spd_criteria:
+        nav_episodes = get_episode_spd_criteria(nav, nav_episodes)
     return nav_episodes
 
-def get_episode_stw(nav: pd.DataFrame, nav_ep: pd.DataFrame) -> pd.DataFrame:
-    """Calcul la valeur absolue de la STW (pas de disctinction entre montée et descente ici"""
+def get_episode_spd_criteria(nav, nav_ep):
     nav = nav.sort_values("Timestamp").copy()
-    mean_stw = []
-    for i in range(nav_ep.shape[0]):
-        begin = nav_ep[INTERVAL_COLUMNS[0]].iloc[i]
-        end = nav_ep[INTERVAL_COLUMNS[1]].iloc[i]
-        mean_stw.append(compute_speed_params(nav, begin, end)[0])
-    nav_ep['Average STW'] = mean_stw
-    # todo détecter les vitesse NaN
+    rows = [
+        compute_speed_params(nav, b, e)[:3]
+        for b, e in zip(nav_ep[INTERVAL_COLUMNS[0]], nav_ep[INTERVAL_COLUMNS[1]])
+    ]
+    cols = [EPISODE_COLUMNS[k] for k in SPEED_KEYS]
+    nav_ep[cols] = np.array(rows).reshape(-1, 3)
     return nav_ep
 
 def compute_speed_params(
     nav,
     begin: pd.Timestamp,
     end: pd.Timestamp,
-    ) -> float:
-
+    ):
+    """
+    Calcul les paramètres de vitesses: stw, vz et pitch associé à l'épisode de navigation compris
+    entre begin et end.
+    """
     timestamps = nav["Timestamp"]
 
     i_begin = timestamps.searchsorted(begin, side="right")
@@ -408,15 +422,15 @@ def compute_speed_params(
         )
 
     stw_ep = np.abs(compute_stw(nav_ep))
-    pitch_ep = nav_ep["Pitch"]
-    vz_ep = vertical_velocity(nav_ep)
+    pitch_ep = np.abs(nav_ep["Pitch"].to_numpy())
+    vz_ep = np.abs(vertical_velocity(nav_ep))
 
-    if np.isnan(np.mean(stw_ep)):
+    if np.isnan(np.mean(stw_ep)) or np.isnan(np.mean(pitch_ep)) or np.isnan(np.mean(vz_ep)):
         raise ValueError(
-            f"STW calculée à NaN entre {begin} et {end}."
+            f"Un paramètre de vitesse est calculé à NaN entre {begin} et {end}."
         )
 
-    return np.mean(stw_ep), pitch_ep, vz_ep
+    return np.mean(stw_ep), np.mean(pitch_ep), np.mean(vz_ep), len(nav_ep)
 
 def delay_noise_intervals(
     noise_intervals_: pd.DataFrame,
@@ -476,7 +490,7 @@ def build_noisy_intervals(
                 depth_lim=cfg.nav_depth_limit,
                 descent=cfg.nav_descent,
                 ascent=cfg.nav_ascent,
-                speed_interval=cfg.speed_interval,
+                speed_criteria=cfg.active_criteria,
                 min_duration_s=cfg.min_duration_s,
                 granularity=cfg.granularity
             ),
@@ -548,16 +562,31 @@ def clean_dataset(
     ads: AudioDataset,
     noisy_intervals: pd.DataFrame,
     min_populated_ratio: float,
-) -> list[AudioData]:
-    """Exclut le bruit puis retire les data trop vides. Retourne les data retirées."""
-    if not noisy_intervals.empty or cfg.speed_interval is not None:
-        for ad in ads.data:
-            delete_noise(noisy_intervals, ad)
-            if cfg.speed_interval is not None and cfg.granularity == 'audiodata' and ad.populated_ratio > min_populated_ratio:
-                ad_stw, ad_pitches, ad_vz = compute_speed_params(cfg.nav, ad.begin, ad.end)
-                if not cfg.speed_interval[0] < ad_stw <= cfg.speed_interval[1]:
+) -> tuple[list[AudioData], pd.DataFrame]:
+    """
+    Exclut le bruit puis retire les data trop vides ne respectant pas les critèresde la config.
+    Retourne les data retirées et les valeur .
+    """
+    criteria = cfg.active_criteria
+    speed_params = np.full((len(ads.data), 4), np.nan)
+    if not noisy_intervals.empty or criteria:
+        for i, ad in enumerate(ads.data):
+            if not noisy_intervals.empty:
+                delete_noise(noisy_intervals, ad)
+            if (criteria and cfg.granularity == "audiodata"
+                    and ad.populated_ratio > min_populated_ratio):
+                stw, pitch, vz, n = compute_speed_params(cfg.nav, ad.begin, ad.end)
+                speed_params[i] = stw, pitch, vz, n
+                values = dict(stw=stw, pitch=pitch, vz=vz)
+                if not all(within(values[k], lo, hi) for k, (lo, hi) in criteria.items()):
                     ad.items = [AudioItem(file=None, begin=ad.begin, end=ad.end)]
-    return ads.remove_empty_data(threshold=min_populated_ratio)
+
+    df_speed_params = pd.DataFrame(
+        speed_params,
+        index=[ad.begin for ad in ads.data],  # avant remove_empty_data
+        columns=["stw", "pitches", "vz", "samples amount"],
+    )
+    return ads.remove_empty_data(threshold=min_populated_ratio), df_speed_params
 
 
 # %%
@@ -709,12 +738,7 @@ def plot_spectro(sds: SpectroDataset,
         ax.xaxis.set_major_formatter(mdates.DateFormatter("%m/%d %H:%M:%S"))
     plt.show()
 
-# def plot_psd(sds: SpectroDataset,
-#              cfg: WorkflowConfig,
-#              ) -> None:
-#     if sds is None:
-#         return
-    # to be continued....
+
 
 # %% ######################## EXPORTS ########################
 
@@ -820,7 +844,7 @@ def run_preprocessing(cfg: WorkflowConfig) -> tuple[AudioDataset, pd.DataFrame]:
             nav,
             depth_lim=cfg.nav_depth_limit,
             min_duration_s=cfg.min_duration_s,
-            with_stw=True,
+            with_spd_criteria=True,
         )
 
     return ads_preprocessed, nav_episodes
@@ -830,7 +854,7 @@ def run_osekit_noise_removal(
     cfg: WorkflowConfig,
     ads_preprocessed: AudioDataset,
     nav_episodes: pd.DataFrame | None = None,
-) -> AudioDataset:
+) -> tuple[AudioDataset,pd.DataFrame]:
 
     ads_work = copy.deepcopy(ads_preprocessed)
 
@@ -841,7 +865,7 @@ def run_osekit_noise_removal(
         end=ads_work.end,
     )
 
-    removed = clean_dataset(
+    removed, df_speed = clean_dataset(
         cfg,
         ads_work,
         noisy_intervals,
@@ -861,7 +885,7 @@ def run_osekit_noise_removal(
 
     export_outputs(ads_work, sds_work, cfg)
 
-    return ads_work
+    return ads_work, df_speed
 
 def run_osekit_frequency_analysis(cfg: WorkflowConfig,ads: AudioDataset,) -> SpectroDataset:
     assert cfg.spectral, "La configuration ne demande aucune analyse spectrale veuillez revoir les paramètres"
@@ -1021,15 +1045,7 @@ if __name__ == "__main__":
     ]
 
     SPEED_INTERVALS = [[spd0,spd0+3] for spd0 in range(15,65,3) ]
-    fs_rspl = 500 # Hz
-    ovlp = 0.85 # in %
-    window_duration = 1 # in s
-    spectro_bool = True
-    psd_pypam_bool = False
-    audio_export_bool = False
-    welch_bool = False
-    spectrum_bool = False
-    speed_ntrvl = None
+
 
     ### Paramètres communs à toutes les configs ###
     common = dict(
