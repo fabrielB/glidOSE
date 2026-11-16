@@ -17,8 +17,8 @@ adc_voltage = 2.5              # V
 freq_calibration_max_hz = 60   # Hz
 ### Paramètre d'analyse spectrale ###
 fs_rspl = None                 # Hz
-ovlp = 0                       # in %
-window_duration = 1            # in s
+ovlp = 0.5                       # in %
+window_duration = 5            # in s
 # psd_pypam_bool = False
 # audio_export_bool = False
 psd_pypam_bool = True
@@ -28,7 +28,9 @@ welch_bool = False
 spectrum_bool = False
 ### Paramètres Pypam ###
 dc_subtract_bool = True
-bandwidth = [3,1000]
+# bandwidth = [3,1000]
+bandwidth = None
+# bandwidth = [2.5,1001.15]
 
 ### Paramètres communs à toutes les configs ###
 common_test = dict(
@@ -67,7 +69,7 @@ common_test = dict(
     bandwidth = bandwidth
 )
 
-PITCHES = [[ptch0, ptch0 + 2] for ptch0 in range(10, 25, 2)]
+PITCHES = [[ptch0, ptch0 + 2] for ptch0 in range(14, 24, 2)]
 
 cfg_tests = [
     gnw.WorkflowConfig(
@@ -77,19 +79,23 @@ cfg_tests = [
     )
     for pitch in PITCHES
 ]
+if __name__ == "__main__":
+    # ads_preprocessed_, nav_epi = gnw.run_preprocessing(
+    #     cfg_tests[1],
+    # )
+    results = {}
+    ad_count = []  # traque le nombre d'audio data par vitesse
+    for i,cfg_test in enumerate(cfg_tests):
+        # print(f"Selection des audio avec un pitch dans {cfg_test.speed_criteria['pitch']} deg.")
+        # ads_work, df_speed_params = gnw.run_osekit_noise_removal(cfg_test, ads_preprocessed_, nav_epi)
+        # if cfg_test.psd_pypam and len(ads_work.data) != 0:
+        #     print(f"Lancement de l'analyse PyPAM sur {len(ads_work.data)} audios.")
+        #     gnw.run_pypam_psd_analysis(cfg_test)
+        #     speedy_df = df_speed_params.loc[[ad.begin for ad in ads_work.data]]
+        #     speedy_df.to_csv(PROJECT_DIR / f"audio/speed_data_pitch{PITCHES[i]}.csv")
+        if cfg_test.psd_pypam :
+            gnw.run_pypam_psd_analysis(cfg_test)
 
-ads_preprocessed_, nav_epi = gnw.run_preprocessing(
-    cfg_tests[1],
-)
-results = {}
-ad_count = []  # traque le nombre d'audio data par vitesse
-for cfg_test in cfg_tests:
-    print(f"Selection des audio avec un pitch dans {cfg_test.speed_criteria['pitch']} deg.")
-    ads_work, df_speed_params = gnw.run_osekit_noise_removal(cfg_test, ads_preprocessed_, nav_epi)
-    if cfg_test.psd_pypam and len(ads_work.data) != 0:
-        print(f"Lancement de l'analyse PyPAM sur {len(ads_work.data)} audios.")
-        gnw.run_pypam_psd_analysis(cfg_test)
-
-    results[cfg_test.get_speed_tag] = len(ads_work.data)
-df_results = pd.DataFrame.from_dict(results, orient="index")
-df_results.to_csv(PROJECT_DIR / f"audio/results{PITCHES[0]}-{PITCHES[-1]}.csv")
+        # results[cfg_test.get_speed_tag] = len(ads_work.data)
+    df_results = pd.DataFrame.from_dict(results, orient="index")
+    df_results.to_csv(PROJECT_DIR / f"audio/results{PITCHES[0]}-{PITCHES[-1]}.csv")
