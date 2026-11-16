@@ -5,12 +5,17 @@ import numpy as np
 import pypam
 import xarray as xr
 from scipy.signal import find_peaks
-from src.glider_psd_analysis.glider_noise_workflow import run_tag, cfgs_speed
-
+from src.glider_psd_analysis.glider_noise_workflow import run_tag
+from src.TEST.TEST_get_pitch_vz import cfg_tests, cfg_tests_resampled
 mpl.use("TkAgg")
 #%%
 ###################### analyse des résultats par vitesse ############################
-tags = np.array([list(run_tag(cfg, folder_name='psd_pypam')) for cfg in cfgs_speed])
+cfg = cfg_tests_resampled ##### Choisir cfg_tests ou cfg_tests_resampled selon le besoin
+fs = 2000 # Hz
+win = 5 # s
+ovlp = 0.5
+
+tags = np.array([list(run_tag(cfg, folder_name='psd_pypam')) for cfg in cfg])
 folder = tags[:,3]
 speed = tags[:,1]
 colors = plt.cm.plasma(np.linspace(0,0.9,len(speed)))
@@ -27,8 +32,7 @@ ax_sol.set_ylabel("SPL [$dB re 1uPa^2/Hz$]")
 
 for p in range(len(folder)):
     print(folder[p])
-    psd_hmd = xr.open_dataset(Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\Resultats_PyPAM")
-                              / folder[p] / "PSD_hmd_480000nfft_0.5overlap.nc")
+    psd_hmd = xr.open_dataset(Path(folder[p]) / f"PSD_hmd_{int(fs*win)}nfft_{ovlp}overlap.nc")
     pypam.plots.plot_spectrum_median(
         psd_hmd,
         ax=axs[p],
@@ -37,7 +41,7 @@ for p in range(len(folder)):
         data_var="millidecade_bands",
         frequency_coord="frequency_bins"
     )
-    axs[p].set_title(f"speed {speed[p]}")
+    axs[p].set_title(f"{speed[p]}")
     axs[p].set_xlim(2.5, 1000)
     axs[p].set_ylim(60, 140)
     axs[p].set_ylabel(None)
@@ -101,7 +105,7 @@ for p in range(len(folder)):
 
 ax_sol.legend(
     handles=handles,
-    labels=[f"speed {s}" for s in speed],
+    labels=[f"{s}" for s in speed],
 )
 plt.show()
     #%%
