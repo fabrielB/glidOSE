@@ -47,7 +47,7 @@ import pyhydrophone as pyhy
 import pypam
 import xarray as xr
 
-from src.glider_psd_analysis.nav_analysis import compute_stw, vertical_velocity
+from src.glider_psd_analysis.old.nav_analysis import compute_stw
 
 INTERVAL_COLUMNS = ["Beginning timestamps", "End timestamps"]
 
@@ -1068,28 +1068,6 @@ if __name__ == "__main__":
                     audio_export=audio_export_bool,
                 )
 
-    # Utiliser cette config pour analyse les psd en fonction de leur vitesse associée
-    cfgs_speed = [
-        WorkflowConfig(
-            **common,
-            begin=begin_cpg,
-            end=end_cpg,
-            nav_ascent=True,
-            nav_descent=True,
-            resample_fs=fs_rspl,  # ex. 2000 pour rééchantillonner à 2 kHz
-            overlap=ovlp,
-            win_duration_s=window_duration,
-            speed_interval=speed,
-            granularity="audiodata",
-            welch=welch_bool,
-            spectrogram=spectro_bool,
-            spectrum=spectrum_bool,
-            psd_pypam=psd_pypam_bool,
-            audio_export=audio_export_bool,
-        )
-        for speed in SPEED_INTERVALS
-    ]
-
     # Utiliser cette config pour analyse la campagne par phase
     cfgs_phase = [
         WorkflowConfig(
@@ -1103,6 +1081,7 @@ if __name__ == "__main__":
         for i, (begin, end) in enumerate(PHASES)
         for ascent, descent in [(True, False), (False, True)]
     ]
+
     ####################################### Execution des configs ######################################################
     job = input("Choisissez la config (verif, speed ou phase): ")   # "verif", "speed" ou "phase"
     if job == "verif":
@@ -1116,34 +1095,18 @@ if __name__ == "__main__":
             nav_epi,
         )
 
-    elif job == "speed":
-        ### Run analyse vitesse ###
+    elif job == "phase":
         ads_preprocessed_, nav_epi = run_preprocessing(
-            cfgs_speed[0]
+            cfgs_phase[0],
         )
-        results = {}
-        ad_count = [] # traque le nombre d'audio data par vitesse
-        for run_cfg in cfgs_speed:
-            # Nettoyage indépendant pour chaque configuration
+        for run_cfg in cfgs_phase:
             ads_clean = run_osekit_noise_removal(
-                run_cfg,
+                cfg_verif,
                 ads_preprocessed_,
                 nav_epi,
             )
-            ad_count.append(len(ads_clean.data))
-            # Analyse PyPAM sur les WAV exportés
             if run_cfg.psd_pypam:
-                print(f"Lancement de l'analyse PyPAM sur {len(ads_clean.data)} audios.")
                 run_pypam_psd_analysis(run_cfg)
-
-            results[run_cfg.get_speed_tag] = (ads_clean.begin,ads_clean.end)
-        print(ad_count)
-        print(results)
-
-    # elif job == "phase":
-    # # for run_cfg in cfgs_phase:
-    # #     ads, sds, phase_tag = run_osekit_cfg(run_cfg)
-    # #     run_pypam_psd_analysis(run_cfg)
 
 
 
