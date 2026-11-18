@@ -641,8 +641,9 @@ CAMPAIGN_2024 = NavConfig(
     detections_csv=_M58 / "ANALYSES" / "APLOSE" / "2024BF_sortedresults.csv",
     bathy_tif=_BATHY,
     contours_shp=_CONTOURS,
-    yo_min=???,
+    # yo_min=???,
 )
+# todo: verifier et renseigner le yo min et max de chaque campagne
 _M60 = _ROOT / "GLIDER" / "DATA" / "MISSION_60_OHAGEODAMS_2025"
 CAMPAIGN_2025 = NavConfig(
     name="M060_2025",
