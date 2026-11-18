@@ -1,15 +1,5 @@
-"""Workflow glider : exclusion du bruit, audio reshapé et analyse spectrale OSEkit.
+"""Workflow glider : exclusion du bruit, audio reshapé et analyse spectrale OSEkit/PyPAM
 
-Étapes :
-    1. Lecture des fichiers audio -> AudioDataset de data de `data_duration`.
-    2. (optionnel) Rééchantillonnage.
-    3. (optionnel) Exclusion des intervalles bruyants (nav + historique du pilote).
-    4. (optionnel) Sélection d'un sous-ensemble par indices.
-    5. Export des audios reshapés.
-    6. (optionnel) Analyse spectrale : welch, spectrogrammes, matrices npz.
-
-Utilisation (PyCharm, mode cellule) : exécuter la cellule des imports/fonctions,
-modifier la cellule PARAMÈTRES, puis exécuter run_osekit_cfg(cfg) ou run_pypam_psd_analysis(cfg) au besoin.
 """
 
 # %%
@@ -86,6 +76,7 @@ class WorkflowConfig:
     adc_voltage: float = 2.5  # Volts
     freq_calibration_max_hz: float | None = 100.0  # fréquence max jusqu'a laquelle la calibration fréquentielle est
                                                    # appliquée, None -> correction sur toute la bande.
+
     # Remarque : la sensibilité renseignée dans Trac correspond à la somme de la sensibilité de l'hydrophone et du preamp
     # pour pouvoir utiliser les données dans pypam il a fallu séparer les deux données pour faire correspondre la valeur de
     # sensitivity_db avec la valeur du régime établi qu'on peut trouver en traçant la courbe des data renseignés dans le
@@ -138,8 +129,7 @@ class WorkflowConfig:
         """Fréquence d'échantillonnage des audios bruts (lue dans le 1er fichier)."""
         first = next(
             (
-                p
-                for p in Path(self.audio_dir).rglob("*")
+                p for p in Path(self.audio_dir).rglob("*")
                 if p.suffix.lower() in self.audio_extensions
             ),
             None,
@@ -147,20 +137,22 @@ class WorkflowConfig:
         if first is None:
             msg = f"Aucun fichier {self.audio_extensions} trouvé dans {self.audio_dir}"
             raise FileNotFoundError(msg)
-        sample_rate, _, _ = afm.info(first)
+        sample_rate, _, _ = afm.info(first)  # le premier argument de afm.info est la fréquence d'échantillonnage
         return sample_rate
-
-    @property
-    def navstate(self):
-        return "all" if all([self.nav_ascent, self.nav_descent]) or self.nav_csv is None \
-            else "ascent" if self.nav_ascent else "descent"
 
     @cached_property
     def nav(self):
+        """Création du DataFrame de nav a partir du fichier csv renseigné en config"""
         if self.nav_csv is None:
             raise ValueError("nav_csv must be set before reading navstate")
         nav_ = pd.read_csv(self.nav_csv, parse_dates=["Timestamp"])
         return nav_.sort_values("Timestamp").reset_index(drop=True)
+
+    @property
+    def navstate(self):
+        """Etat de navigation utile pour les fonctions de nommage"""
+        return "all" if all([self.nav_ascent, self.nav_descent]) or self.nav_csv is None \
+            else "ascent" if self.nav_ascent else "descent"
 
     @property
     def output_fs(self) -> float:
@@ -169,19 +161,21 @@ class WorkflowConfig:
 
     @property
     def nfft(self):
+        """Calcul le nfft correspondant à win_duration_s optimal en termes de vitesse de calcul"""
         return next_fast_len(round(self.win_duration_s * self.output_fs), real=True)
 
     @property
     def spectral(self) -> bool:
+        """True si la config demande de faire une analyse spectrale avec Osekit, sinon False"""
         return self.plot_spectrogram or self.welch or self.spectrogram or self.spectrum
 
     @property
     def end_to_end_db(self) -> float:
+        """Calcul la sensibilité totale en db à partir des données de calibration de la config"""
         return 20 * np.log10(self.adc_voltage) - (self.sensitivity_db + self.preamp_gain)
     @property
     def get_phase_tag(self) -> str:
         """Préfixe `n_audio` : identifiant de phase utilisable dans un nom de fichier.
-
         - dates begin/end si renseignées (format sans ':' ni espace, interdits sous Windows) ;
         - indices first/last si un sous-ensemble est demandé (relatifs au dataset nettoyé).
         Chaîne vide si rien n'est renseigné.
@@ -204,11 +198,6 @@ class WorkflowConfig:
 
         return "_".join(parts)
 
-    def __post_init__(self) -> None:
-        unknown = set(self.speed_criteria) - set(SPEED_KEYS)
-        if unknown:
-            raise ValueError(f"Clés inconnues dans speed_criteria : {sorted(unknown)}")
-
     @property
     def active_criteria(self) -> dict[str, list[float]]:
         """Seuls les critères renseignés (clé absente ou None = ignoré)."""
@@ -221,8 +210,16 @@ class WorkflowConfig:
             for k, (lo, hi) in self.active_criteria.items()
         )
 
+    def __post_init__(self) -> None:
+        """Verifie que les clées données dans speed_criteria ne sont pas erronnées"""
+        unknown = set(self.speed_criteria) - set(SPEED_KEYS)
+        if unknown:
+            raise ValueError(f"Clés inconnues dans speed_criteria : {sorted(unknown)}")
+
+
 # %%
-######################## DÉTECTION DES INTERVALLES BRUYANTS ########################
+######################## FONCTIONS QUI ANALYSENT DES EPISODES DE NAVIGATION ########################
+
 def get_pilot_noise(noise_hist: pd.DataFrame) -> pd.DataFrame:
     """Intervalles de bruit du pilote (Ballast / Angular / Linear non nuls)."""
     noise_hist = noise_hist.sort_values("Timestamp").copy()
@@ -290,43 +287,6 @@ def complement_intervals(
         },
     )
     return gaps[gaps[end_col] > gaps[start_col]].reset_index(drop=True)
-
-
-def get_nav_noise(
-    nav: pd.DataFrame,
-    begin: pd.Timestamp,
-    end: pd.Timestamp,
-    episodes: pd.DataFrame | None = None,
-    depth_lim: float = 50,
-    descent: bool = True,
-    ascent: bool = True,
-    speed_criteria: dict | None = None,
-    min_duration_s: float | None = None,
-    granularity: str | None = None,
-) -> pd.DataFrame:
-    """Intervalles bruyants de [begin, end] = tout ce qui n'est PAS un épisode retenu.
-
-    Parameters
-    ----------
-    begin, end:
-        Bornes de l'audio analysé (par exemple ads.begin, ads.end).
-    episodes:
-        Épisodes déjà calculés par get_nav_episodes (avec leur STW si speed_interval
-        est utilisé). Permet de ne les calculer qu'une fois pour plusieurs configs.
-    """
-    assert ascent or descent, "Au moins un parmi ascent / descent doit être True"
-
-    if episodes is None:
-        episodes = get_nav_episodes(
-            nav,
-            depth_lim=depth_lim,
-            min_duration_s=min_duration_s,
-            with_spd_criteria=bool(speed_criteria) and granularity == "episode",
-        )
-
-    states = (["Going up"] if ascent else []) + (["Going down"] if descent else [])
-    kept = select_episodes(episodes, states, speed_criteria, granularity)
-    return complement_intervals(kept, begin, end)
 
 def get_nav_episodes(
     nav: pd.DataFrame,
@@ -398,7 +358,7 @@ def compute_speed_params(
     end: pd.Timestamp,
     ):
     """
-    Calcul les paramètres de vitesses: stw, vz et pitch associé à l'épisode de navigation compris
+    Calcul les paramètres de vitesse: stw, vz et pitch associé à l'épisode de navigation compris
     entre begin et end.
     """
     timestamps = nav["Timestamp"]
@@ -431,6 +391,42 @@ def compute_speed_params(
         )
 
     return np.mean(stw_ep), np.mean(pitch_ep), np.mean(vz_ep), len(nav_ep)
+
+def get_nav_noise(
+    nav: pd.DataFrame,
+    begin: pd.Timestamp,
+    end: pd.Timestamp,
+    episodes: pd.DataFrame | None = None,
+    depth_lim: float = 50,
+    descent: bool = True,
+    ascent: bool = True,
+    speed_criteria: dict | None = None,
+    min_duration_s: float | None = None,
+    granularity: str | None = None,
+) -> pd.DataFrame:
+    """Intervalles bruyants de [begin, end] = tout ce qui n'est PAS un épisode retenu.
+
+    Parameters
+    ----------
+    begin, end:
+        Bornes de l'audio analysé (par exemple ads.begin, ads.end).
+    episodes:
+        Épisodes déjà calculés par get_nav_episodes (avec leur STW si speed_interval
+        est utilisé). Permet de ne les calculer qu'une fois pour plusieurs configs.
+    """
+    assert ascent or descent, "Au moins un parmi ascent / descent doit être True"
+
+    if episodes is None:
+        episodes = get_nav_episodes(
+            nav,
+            depth_lim=depth_lim,
+            min_duration_s=min_duration_s,
+            with_spd_criteria=bool(speed_criteria) and granularity == "episode",
+        )
+
+    states = (["Going up"] if ascent else []) + (["Going down"] if descent else [])
+    kept = select_episodes(episodes, states, speed_criteria, granularity)
+    return complement_intervals(kept, begin, end)
 
 def delay_noise_intervals(
     noise_intervals_: pd.DataFrame,
