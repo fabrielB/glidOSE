@@ -9,7 +9,8 @@ Deux cas, gérés automatiquement pour chaque sens (up / down) :
     1) l'analyse n'a jamais été faite : elle est lancée et les données sont sauvegardées dans RESULTS_DIR ;
     2) l'analyse a déjà été faite : les données sont relues depuis RESULTS_DIR, seul le tracé est effectué.
 Le fichier results_{sens}_... (nombre d'audiodata par tranche, y compris les tranches vides) est écrit en dernier :
-c'est lui qui sert de marqueur "analyse terminée". Mettre FORCE_RECOMPUTE = True pour tout recalculer.
+c'est lui qui sert de marqueur "analyse terminée". Mettre FORCE_RECOMPUTE = True pour tout recalculer (dans le cas ou
+depth_lim change par exemple).
 """
 from pathlib import Path
 
