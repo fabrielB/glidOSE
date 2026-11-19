@@ -1090,7 +1090,6 @@ if __name__ == "__main__":
                     resample_fs=fs_rspl,  # ex. 2000 pour rééchantillonner à 2 kHz
                     overlap=ovlp,
                     win_duration_s=window_duration,
-                    speed_interval=speed_ntrvl,
                     granularity="audiodata",
                     welch=welch_bool,
                     spectrogram=spectro_bool,
