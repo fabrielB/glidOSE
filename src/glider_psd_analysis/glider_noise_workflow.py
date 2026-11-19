@@ -1,6 +1,86 @@
-"""Workflow glider : exclusion du bruit, audio reshapé et analyse spectrale OSEkit/PyPAM
-
 """
+Glider audio preprocessing and spectral analysis workflow.
+
+This module provides tools to preprocess acoustic recordings collected by
+an autonomous underwater glider, identify and remove noisy time intervals,
+select valid navigation episodes, and perform spectral analysis.
+
+Main inputs
+-----------
+- Audio recordings (WAV): acoustic data acquired by the glider hydrophone.
+- Navigation data (CSV): timestamps, navigation states, depth, pitch, and
+  other navigation parameters.
+- Pilot noise history (CSV): timestamps of ballast, angular and linear
+  control operations.
+- Calibration data (CSV, optional): frequency-dependent hydrophone
+  sensitivity correction.
+
+Main outputs
+------------
+Depending on the configuration, the workflow can generate:
+- Cleaned and resampled WAV files.
+- Audio metadata in JSON format.
+- Welch power spectral density estimates and spectrum matrices (NPZ).
+- Spectrograms (PNG).
+- PyPAM hybrid millidecade PSD datasets (NetCDF).
+
+Processing pipeline
+-------------------
+Audio preparation
+    -> Pilot and navigation noise exclusion
+    -> Navigation and speed-based selection
+    -> Audio export and/or spectral analysis
+
+Main components
+---------------
+config
+    WorkflowConfig and campaign configuration.
+nav
+    Navigation episodes, noisy intervals and speed criteria.
+cleaning
+    AudioData cleaning and dataset filtering.
+naming
+    Output folder and file naming conventions.
+pipelines
+    OSEkit and PyPAM processing pipelines.
+run_campaign
+    Campaign configuration and workflow execution.
+
+Minimal configuration example
+------------------------------
+>> cfg = WorkflowConfig(
+...     audio_dir=Path("data/audio"),
+...     output_dir=Path("results"),
+...     nav_csv=Path("data/navigation.csv"),
+...     audio_export=True,
+...     resample_fs=500,
+...     granularity="audiodata",
+...     speed_criteria={"stw": (15, 30)},
+... )
+
+Glossary
+--------
+AudioData
+    OSEkit object representing an audio segment over a defined time interval.
+
+Episode
+    Continuous navigation interval during which the glider remains in
+    a valid navigation state (ascending or descending).
+
+Noisy interval
+    Time interval excluded from the acoustic analysis because of pilot
+    activity or invalid navigation conditions.
+
+Granularity
+    Temporal scale at which speed criteria are evaluated:
+    either over an entire navigation episode or over individual AudioData
+    segments.
+
+Speed criteria
+    Minimum and maximum bounds applied to absolute speed-related
+    parameters: speed through water (STW), pitch and vertical velocity (Vz).
+"""
+
 
 # %%
 from __future__ import annotations
@@ -52,79 +132,211 @@ def within(x, lo: float, hi: float):
 ######################## PARAMÈTRES (structure) ########################
 @dataclass
 class WorkflowConfig:
-    """Tous les paramètres du workflow."""
+    """
+      Configuration parameters for the glider audio processing workflow.
 
-    # --- Entrées / sorties ---
+      This class centralizes input/output paths, audio preprocessing settings,
+      calibration parameters, noise exclusion criteria and spectral analysis
+      options.
+
+      Attributes
+      ----------
+      Input and output
+      ----------------
+      audio_dir : Path
+          Root directory containing the raw audio recordings.
+      output_dir : Path
+          Root directory where processed data and analysis results are saved.
+      audio_extensions : tuple of str, default=(".wav",)
+          File extensions considered when searching for audio recordings.
+      strptime_format : str, default="%y%m%d_%H%M%S"
+          Timestamp format used to extract recording dates from filenames.
+      timezone : str, default="UTC"
+          Timezone associated with timestamps extracted from audio filenames.
+      data_duration : pandas.Timedelta, default=1 minute
+          Duration of each AudioData segment.
+      begin, end : pandas.Timestamp or None, default=None
+          Optional time boundaries of the processing period.
+          Timestamps must be timezone-aware. If None, the corresponding
+          boundary is inferred from the available audio files.
+      campain_year : str, default="2026"
+          Campaign year used in output folder names.
+      first, last : int or None, default=None
+          Indices defining the AudioData subset to process after cleaning.
+          The interval follows Python slicing conventions: [first, last).
+
+      Calibration
+      -----------
+      calibration_file : Path or None, default=None
+          Hydrophone frequency calibration file used by PyPAM.
+      freq_calibration_max_hz : float or None, default=100.0
+          Maximum frequency (Hz) up to which frequency-dependent calibration
+          is applied. If None, correction is applied over the entire frequency
+          range.
+      sensitivity_db : float, default=-200.2
+          Hydrophone sensitivity in dB re 1 V/µPa, excluding preamplifier gain.
+      preamp_gain : float, default=25.5
+          Preamplifier gain in dB.
+      adc_voltage : float, default=2.5
+          ADC full-scale voltage in V (peak-to-peak voltage is 2 * adc_voltage).
+
+      Audio preprocessing
+      -------------------
+      resample_fs : float or None, default=None
+          Target sampling frequency in Hz. If None, the original sampling
+          frequency is preserved.
+      resample_quality : str, default="MQ"
+          SOXR resampling quality preset, used for both upsampling and
+          downsampling.
+      normalization : Normalization, default=Normalization.RAW
+          Audio normalization mode used by OSEkit.
+
+      Noise exclusion and navigation
+      ------------------------------
+      nav_csv : Path or None, default=None
+          Navigation data CSV file. If None, navigation-based exclusion
+          and speed filtering are disabled.
+      noise_history_csv : Path or None, default=None
+          Pilot noise history CSV file. If None, pilot activity is not used
+          for noise exclusion.
+      nav_depth_limit : float, default=100.0
+          Minimum absolute depth in m required for a navigation episode
+          to be considered valid. Depth is chosen to be negative underwater, so valid
+          samples satisfy Depth < -nav_depth_limit. #todo inverser le signe de depth (plus logique?)
+      nav_ascent, nav_descent : bool, default=True
+          Whether ascending and descending navigation episodes are retained.
+      speed_criteria : dict, default={"stw": None, "pitch": None, "vz": None} #todo ajouter ballast
+          Optional minimum and maximum bounds for speed-related parameters.
+          Supported keys are "stw", "pitch" and "vz".
+          Values are expressed as (lower_bound, upper_bound), with:
+          - stw: speed through water in cm/s;
+          - pitch: absolute pitch angle in degrees;
+          - vz: absolute vertical velocity in cm/s.
+          None means that the corresponding criterion is disabled.
+      granularity : {"episode", "audiodata"}, default="episode" # todo renommer episode différement (trop ambigue)
+          Temporal scale used to evaluate speed criteria:
+          - "episode": mean values are computed over each navigation episode.
+          - "audiodata": mean values are computed over each AudioData segment.
+      pilot_delay_s : float, default=6.0
+          Pilot noise interval correction delay in seconds.
+      min_duration_s : float or None, default=None
+          Minimum navigation episode duration in seconds. If None, the
+          minimum duration is inferred from the navigation sampling interval.
+      pilot_noise_min_duration_s : float, default=10.0
+          Minimum duration in seconds imposed on pilot noise intervals.
+      min_populated_ratio : float, default=0.9
+          Minimum fraction of valid audio samples required to retain an
+          AudioData segment after cleaning.
+
+      OSEkit spectral analysis
+      -----------------------
+      audio_export : bool, default=False
+          Whether cleaned audio segments are exported as WAV files.
+      audio_subtype : str or None, default=None
+          WAV encoding subtype. None selects the OSEkit default (PCM 16-bit). #todo parler de subtype audio dans osekit avec Gaut
+      welch : bool, default=False
+          Whether Welch PSD estimates are exported as NPZ files.
+      spectrogram : bool, default=False
+          Whether spectrograms are exported as PNG files.
+      spectrum : bool, default=False
+          Whether spectrum matrices are exported as NPZ files.
+      plot_spectrogram : bool, default=False
+          Whether selected spectrograms are displayed.
+      start_plot : int, default=0
+          Index of the first spectrogram to display.
+      stop_plot : int or None, default=None
+          Index after the last spectrogram to display.
+# todo ranger les deux prochains paramètres autrement, ils ne sont pas inhérents QUE à l'analyse spectrale osekit (pypam aussi). Possibilité de faire une catégorie qui réunie tous les paramètre vrai/faux qui dictent les actions a faire dans le pipline. Et de réunir le reste dans une catégorie anallyse spectrale commune (osekit et pypam)
+
+      win_duration_s : float, default=1.0
+          Spectral analysis window duration in seconds.
+      overlap : float, default=0.0
+          Fractional overlap between consecutive FFT windows.
+          Must be 0.5 when Welch export is enabled, according to the
+          OSEkit Welch processing convention.
+
+      PyPAM spectral analysis
+      ----------------------
+      psd_pypam : bool, default=False
+          Whether PyPAM hybrid millidecade PSD analysis is performed.
+          Requires audio_export=True.
+      bin_overlap : float, default=0.0
+          Fractional overlap between consecutive PyPAM analysis bins.
+      dc_subtract : bool, default=False
+          Whether the DC component is removed before spectral analysis.
+      bandwidth : list of float or None, default=None
+          Frequency band limits in Hz used for PyPAM analysis.
+          If None, the band extends from 1 Hz to the Nyquist frequency.
+
+      Notes
+      -----
+      The total sensitivity used by OSEkit is computed from the hydrophone
+      sensitivity, preamplifier gain and ADC voltage. The sensitivity mentionned in TRAC
+      is the sum of preamplifier and hydrophone sensitivity but in order to use it in PyPAM
+      for frequency dependant calibration one needs to put sensitivity_db equal to the linear
+      state value in the calibration file and deduce the corresponding preamplifier sensitivity.
+
+      The raw and output sampling frequencies are determined from the first audio
+      file of the campaign and resampling settings, respectively.
+      """
+
+    # --- Input and output ---
     audio_dir: Path
     output_dir: Path
-    calibration_file: Path | None = None
-
-    # --- Lecture audio ---
+    audio_extensions: tuple[str, ...] = (".wav",)
     strptime_format: str = r"%y%m%d_%H%M%S"
     timezone: str = "UTC"
-    audio_extensions: tuple[str, ...] = (".wav",)
     data_duration: pd.Timedelta = pd.Timedelta(minutes=1)
-
-    # None -> début/fin déduits des fichiers audio (sinon Timestamps tz-aware)
     begin: pd.Timestamp | None = None
     end: pd.Timestamp | None = None
     campain_year: str = "2026"
+    first: int | None = None
+    last: int | None = None
 
-    # --- Calibration (dB re 1V/µPa, tension pleine échelle de l'ADC en V) ---
+    # --- Calibration ---
+    calibration_file: Path | None = None
+    freq_calibration_max_hz: float | None = 100.0
     sensitivity_db: float = -200.2
     preamp_gain: float = 25.5
-    adc_voltage: float = 2.5  # Volts
-    freq_calibration_max_hz: float | None = 100.0  # fréquence max jusqu'a laquelle la calibration fréquentielle est
-                                                   # appliquée, None -> correction sur toute la bande.
+    adc_voltage: float = 2.5
 
-    # Remarque : la sensibilité renseignée dans Trac correspond à la somme de la sensibilité de l'hydrophone et du preamp
-    # pour pouvoir utiliser les données dans pypam il a fallu séparer les deux données pour faire correspondre la valeur de
-    # sensitivity_db avec la valeur du régime établi qu'on peut trouver en traçant la courbe des data renseignés dans le
-    # fichier calibration_file.
-
-    # --- Rééchantillonnage / sous-ensemble ---
+    # --- Audio preprocessing  ---
     resample_fs: float | None = None  # None -> pas de rééchantillonnage
     resample_quality: str = "MQ"  # preset soxr (up et down)
-    first: int | None = None  # indice du premier AudioData (après nettoyage)
-    last: int | None = None  # indice APRÈS le dernier AudioData
+    normalization: Normalization = Normalization.RAW
 
-    # --- Exclusion du bruit (None -> pas d'exclusion pour cette source) ---
+    # --- Noise exclusion and navigation ---
     nav_csv: Path | None = None
     noise_history_csv: Path | None = None
     nav_depth_limit: float = 100.0  # profondeur en m, positive = sous l'eau et inversement
     nav_ascent: bool = True
     nav_descent: bool = True
     speed_criteria: dict = field(default_factory=lambda: dict(stw=None, pitch=None, vz=None))
-    granularity: str = "episode" # if 'episode' speed_criteria parameters are averaged on an episode Going up/down,
-                                 # if 'audiodata' averaged on an audiodata length
-    #todo mettre ces valeurs en timedelta
+    granularity: str = "episode"
+    #todo mettre ces valeurs en timedelta et retirer le "_s"
     pilot_delay_s: float = 6.0
     min_duration_s: float | None = None
     pilot_noise_min_duration_s: float = 10.0
-    min_populated_ratio: float = 0.9  # data gardées si ratio non-vide > seuil
-    normalization: Normalization = Normalization.RAW
+    min_populated_ratio: float = 0.9
 
-    # --- Analyse audio ---
+    # --- OSEkit spectral analysis ---
     audio_export: bool = False
-    audio_subtype: str | None = None  # None -> PCM 16 bits ; "FLOAT"/"DOUBLE" possibles
-
-    # --- Analyse spectrale (tout à False -> audios reshapés uniquement) ---
+    audio_subtype: str | None = None
     welch: bool = False
     spectrogram: bool = False
-    spectrum: bool = False  # matrices Sx en npz
-    psd_pypam: bool = False
-    win_duration_s: float = 1.0  # durée de la fenêtre de Hann
+    spectrum: bool = False
+    plot_spectrogram: bool = False
+    start_plot: int = 0
+    stop_plot: int = None
+    win_duration_s: float = 1.0
     overlap: float = 0.0
 
-    # --- PyPAM SURVEY PARAMETERS ---
+    # --- PyPAM spectral analysis ---
+    psd_pypam: bool = False
     bin_overlap: float = 0.0
     dc_subtract: bool = False
     bandwidth: list[float] | None = None # todo: bug pypam ?
 
-    # --- Tracé des figures : spectrogrammes ---
-    plot_spectrogram: bool = False   # plots desired spectrograms
-    start_plot: int=0                # index of first audiodata to plot
-    stop_plot: int=None              # index of last audiodata to plots
 
     @cached_property
     def raw_fs(self) -> float:
