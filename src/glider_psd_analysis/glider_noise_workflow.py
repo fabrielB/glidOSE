@@ -13,7 +13,7 @@ from pathlib import Path
 from functools import cached_property
 
 import matplotlib as mpl
-mpl.use("TkAgg")
+
 import matplotlib.pyplot as plt
 import matplotlib.dates as mdates
 import numpy as np
@@ -68,7 +68,7 @@ class WorkflowConfig:
     # None -> début/fin déduits des fichiers audio (sinon Timestamps tz-aware)
     begin: pd.Timestamp | None = None
     end: pd.Timestamp | None = None
-    campain_year: int = 2026
+    campain_year: str = "2026"
 
     # --- Calibration (dB re 1V/µPa, tension pleine échelle de l'ADC en V) ---
     sensitivity_db: float = -200.2
@@ -94,8 +94,10 @@ class WorkflowConfig:
     nav_depth_limit: float = 100.0  # profondeur en m, positive = sous l'eau et inversement
     nav_ascent: bool = True
     nav_descent: bool = True
-    speed_criteria: dict = field(default_factory=lambda: dict(stw=None, pitch=None, vz=None)),
-    granularity: str = "episode" # if 'episode' stw is averaged on an episode, if 'audiodata' averaged on an audiodata
+    speed_criteria: dict = field(default_factory=lambda: dict(stw=None, pitch=None, vz=None))
+    granularity: str = "episode" # if 'episode' speed_criteria parameters are averaged on an episode Going up/down,
+                                 # if 'audiodata' averaged on an audiodata length
+    #todo mettre ces valeurs en timedelta
     pilot_delay_s: float = 6.0
     min_duration_s: float | None = None
     pilot_noise_min_duration_s: float = 10.0
@@ -117,7 +119,7 @@ class WorkflowConfig:
     # --- PyPAM SURVEY PARAMETERS ---
     bin_overlap: float = 0.0
     dc_subtract: bool = False
-    bandwidth: list[float] | None = None
+    bandwidth: list[float] | None = None # todo: bug pypam ?
 
     # --- Tracé des figures : spectrogrammes ---
     plot_spectrogram: bool = False   # plots desired spectrograms
@@ -173,6 +175,7 @@ class WorkflowConfig:
     def end_to_end_db(self) -> float:
         """Calcul la sensibilité totale en db à partir des données de calibration de la config"""
         return 20 * np.log10(self.adc_voltage) - (self.sensitivity_db + self.preamp_gain)
+
     @property
     def get_phase_tag(self) -> str:
         """Préfixe `n_audio` : identifiant de phase utilisable dans un nom de fichier.
@@ -358,7 +361,7 @@ def compute_speed_params(
     end: pd.Timestamp,
     ):
     """
-    Calcul les paramètres de vitesse: stw, vz et pitch associé à l'épisode de navigation compris
+    Calcul les paramètres de vitesse : stw, vz et pitch associé à l'épisode de navigation compris
     entre begin et end.
     """
     timestamps = nav["Timestamp"]
@@ -411,8 +414,7 @@ def get_nav_noise(
     begin, end:
         Bornes de l'audio analysé (par exemple ads.begin, ads.end).
     episodes:
-        Épisodes déjà calculés par get_nav_episodes (avec leur STW si speed_interval
-        est utilisé). Permet de ne les calculer qu'une fois pour plusieurs configs.
+        Épisodes déjà calculés par get_nav_episodes. Permet de ne les calculer qu'une fois pour plusieurs configs.
     """
     assert ascent or descent, "Au moins un parmi ascent / descent doit être True"
 
@@ -512,8 +514,9 @@ def delete_noise(noisy_intervals: pd.DataFrame,
                  ad: AudioData,
                  ) -> None:
     """Remplace (en place) les items bruyants de `ad` par des items vides.
-    Si speed_interval est précisé dans la config tous les audiodatas qui ne respectent pas la
-     vitesse requise sont considérés comme bruyants."""
+    Si speed_criteria est précisé dans la config tous les audiodatas qui ne respectent pas les
+    criètres de vitesse requis sont considérés comme bruyants.
+    """
 
     relevant = noisy_intervals[
         (noisy_intervals[INTERVAL_COLUMNS[0]] < ad.end)
@@ -560,8 +563,8 @@ def clean_dataset(
     min_populated_ratio: float,
 ) -> tuple[list[AudioData], pd.DataFrame]:
     """
-    Exclut le bruit puis retire les data trop vides ne respectant pas les critèresde la config.
-    Retourne les data retirées et les valeur .
+    Exclut le bruit puis retire les data trop vides ne respectant pas les critères de la config.
+    Retourne les data retirées et les valeurs des critères de vitesse.
     """
     criteria = cfg.active_criteria
     speed_params = np.full((len(ads.data), 4), np.nan)
@@ -1112,13 +1115,13 @@ if __name__ == "__main__":
     ]
 
     ####################################### Execution des configs ######################################################
-    job = input("Choisissez la config (verif, speed ou phase): ")   # "verif", "speed" ou "phase"
+    job = input("Choisissez la config (verif, speed ou phase): ")   # "verif" ou "phase"
     if job == "verif":
         ### Run verification de spectro ###
         ads_preprocessed_, nav_epi = run_preprocessing(
             cfg_verif,
         )
-        ads_clean = run_osekit_noise_removal(
+        ads_clean, _ = run_osekit_noise_removal(
             cfg_verif,
             ads_preprocessed_,
             nav_epi,
@@ -1129,7 +1132,7 @@ if __name__ == "__main__":
             cfgs_phase[0],
         )
         for run_cfg in cfgs_phase:
-            ads_clean = run_osekit_noise_removal(
+            ads_clean, _ = run_osekit_noise_removal(
                 run_cfg,
                 ads_preprocessed_,
                 nav_epi,
