@@ -1059,7 +1059,6 @@ if __name__ == "__main__":
     audio_export_bool = False
     welch_bool = False
     spectrum_bool = False
-    speed_ntrvl = None
 
     ### Paramètres communs à toutes les configs ###
     common = dict(
