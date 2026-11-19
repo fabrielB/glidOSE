@@ -6,7 +6,7 @@ import pypam
 import xarray as xr
 from scipy.signal import find_peaks
 from src.glider_psd_analysis.glider_noise_workflow import run_tag
-from src.TEST.TEST_get_pitch_vz import cfg_tests, cfg_tests_resampled
+from src.glider_psd_analysis.TEST.TEST_get_pitch_vz import cfg_tests, cfg_tests_resampled
 mpl.use("TkAgg")
 #%%
 ###################### analyse des résultats par vitesse ############################

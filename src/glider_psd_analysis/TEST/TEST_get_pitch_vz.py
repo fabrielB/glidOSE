@@ -5,12 +5,12 @@ from pathlib import Path
 
 ### Paramètre de config communs ###
 year = '2025'
-csv_path = Path(r"../../audio/info_campaigns.csv")
+csv_path = Path(r"../../../audio/info_campaigns.csv")
 # csv_path = Path(r"./audio/info_campaigns.csv")
 
 PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
 info_cpg = gnw.read_campaign_info(csv_path, year)
-spd_intervals = dict(vz=[10,20])
+# spd_intervals = dict(vz=[10,20])
 
 ### Paramètre de calibration ###
 sensitivity_db = -200.2        # hydrophone seul
