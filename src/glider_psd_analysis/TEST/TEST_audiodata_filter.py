@@ -69,7 +69,7 @@ test3_param = dict(
     noise_history_csv=info_cpg["mission_dir"] / "APRES_MISSION" / "NAV" / "seaexplorer_noise_history.csv",
 )
 test4_param = dict(
-    min_populated_ratio = 0.9999,
+    min_populated_ratio = 0.9999,  # todo issue quand on met a 1 rien ne passe
     nav_depth_limit = 100,
     noise_history_csv=info_cpg["mission_dir"] / "APRES_MISSION" / "NAV" / "seaexplorer_noise_history.csv",
 )
@@ -86,7 +86,7 @@ if __name__ == "__main__":
         ads_preprocessed_, nav_epi = gnw.run_preprocessing(
             cfg_test,
         )
-        ads_clean = gnw.run_osekit_noise_removal(
+        ads_clean,_ = gnw.run_osekit_noise_removal(
             cfg_test,
             ads_preprocessed_,
             nav_epi,
