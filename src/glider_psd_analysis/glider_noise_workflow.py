@@ -1130,7 +1130,7 @@ if __name__ == "__main__":
         )
         for run_cfg in cfgs_phase:
             ads_clean = run_osekit_noise_removal(
-                cfg_verif,
+                run_cfg,
                 ads_preprocessed_,
                 nav_epi,
             )
