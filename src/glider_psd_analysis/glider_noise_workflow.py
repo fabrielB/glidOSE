@@ -1106,7 +1106,6 @@ if __name__ == "__main__":
             end=pd.Timestamp(end, tz="UTC"),
             nav_ascent=ascent,
             nav_descent=descent,
-            speed_interval=None
         )
         for i, (begin, end) in enumerate(PHASES)
         for ascent, descent in [(True, False), (False, True)]
