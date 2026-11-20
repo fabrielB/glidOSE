@@ -46,6 +46,50 @@ pipelines
 run_campaign
     Campaign configuration and workflow execution.
 
+Data formats
+------------
+
+Navigation DataFrame
+    Loaded from the navigation CSV file.
+
+    Required columns:
+    - Timestamp: pandas.Timestamp, timezone-aware (UTC).
+    - NavState: navigation state (e.g. "Going up", "Going down").
+    - Depth: depth in m, negative underwater.
+    - Pitch: pitch angle in degrees.
+
+    Additional columns required by compute_stw() or vertical_velocity()
+    must also be present.
+
+Navigation episodes DataFrame
+    One row per valid navigation episode (Going up/down).
+
+    Columns:
+    - Beginning timestamps: episode start timestamp.
+    - End timestamps: episode end timestamp.
+    - NavState: navigation state.
+    - Average STW: mean absolute speed through water (cm/s).
+    - Average Pitch: mean absolute pitch angle (deg).
+    - Average Vz: mean absolute vertical velocity (cm/s).
+
+    Speed-related columns are computed when requested.
+
+Noisy intervals DataFrame
+    One row per time interval to exclude from acoustic processing.
+
+    Columns:
+    - Beginning timestamps: interval start timestamp.
+    - End timestamps: interval end timestamp.
+
+Speed parameters DataFrame
+    One row per AudioData segment, indexed by its start timestamp.
+
+    Columns:
+    - stw: mean absolute speed through water (cm/s).
+    - pitch: mean absolute pitch angle (deg).
+    - vz: mean absolute vertical velocity (cm/s).
+    - samples amount: number of navigation samples used for the estimates.
+
 Minimal configuration example
 ------------------------------
 >> cfg = WorkflowConfig(
