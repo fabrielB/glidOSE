@@ -1224,12 +1224,62 @@ def run_preprocessing(cfg: WorkflowConfig,
         ads_preprocessed.write_json(folder=get_output_folder_name(cfg, "audio_json"))
     return ads_preprocessed, nav_episodes
 
-def run_osekit_noise_removal(
-    cfg: WorkflowConfig,
-    ads_preprocessed: AudioDataset,
-    nav_episodes: pd.DataFrame | None = None,
-) -> tuple[AudioDataset,pd.DataFrame]:
+# def run_osekit_noise_removal(
+#     cfg: WorkflowConfig,
+#     ads_preprocessed: AudioDataset,
+#     nav_episodes: pd.DataFrame | None = None,
+# ) -> tuple[AudioDataset,pd.DataFrame]:
+#
+#     ads_work = copy.deepcopy(ads_preprocessed)
+#
+#     noisy_intervals = build_noisy_intervals(
+#         cfg,
+#         nav_episodes,
+#         begin=ads_work.begin,
+#         end=ads_work.end,
+#     )
+#
+#     removed_ads, df_speed_params = clean_dataset(
+#         cfg,
+#         ads_work,
+#         noisy_intervals,
+#         cfg.min_populated_ratio,
+#     )
+#
+#     if not ads_work.data:
+#         print("Aucune donnée ne satisfait les critères de nettoyage.")
+#         return ads_work, df_speed_params
+#
+#     print(f"{len(removed_ads)} datas de {cfg.data_duration}min retirées au total")
+#     ads_work.data = ads_work.data[cfg.first:cfg.last]
+#
+#     # création des spectrodata si la config le demande
+#     sds_work = build_spectro_dataset(ads_work, cfg) if cfg.spectral else None
+#
+#     # export des audios ssi la config le demande
+#     print(f"{len(ads_work.data)} data retenues pour l'export")
+#     export_outputs(ads_work, sds_work, cfg)
+#
+#     return ads_work, df_speed_params
+#
+# def run_osekit_frequency_analysis(cfg: WorkflowConfig,ads: AudioDataset,) -> SpectroDataset:
+#     assert cfg.spectral, "La configuration ne demande aucune analyse spectrale veuillez revoir les paramètres"
+#     sds = build_spectro_dataset(ads, cfg)
+#     export_outputs(ads, sds, cfg)
+#     plot_spectro(sds=sds, cfg=cfg)
+#     return sds
 
+
+def run_osekit_pipeline(
+        cfg: WorkflowConfig,
+        ads_preprocessed: AudioDataset,
+        nav_episodes: pd.DataFrame | None = None,
+        ) -> tuple[AudioDataset, pd.DataFrame]:
+    """
+    Runs the steps of the osekit workflow (exept run_preprocessed) based on the configuration parameters
+    :param cfg:
+    :return:
+    """
     ads_work = copy.deepcopy(ads_preprocessed)
 
     noisy_intervals = build_noisy_intervals(
@@ -1253,21 +1303,14 @@ def run_osekit_noise_removal(
     print(f"{len(removed_ads)} datas de {cfg.data_duration}min retirées au total")
     ads_work.data = ads_work.data[cfg.first:cfg.last]
 
-    # création des spectrodata si la config le demande
+    # création et plot des spectrodata si la config le demande
     sds_work = build_spectro_dataset(ads_work, cfg) if cfg.spectral else None
+    plot_spectro(sds=sds_work, cfg=cfg)
 
     # export des audios ssi la config le demande
     print(f"{len(ads_work.data)} data retenues pour l'export")
     export_outputs(ads_work, sds_work, cfg)
-
     return ads_work, df_speed_params
-
-def run_osekit_frequency_analysis(cfg: WorkflowConfig,ads: AudioDataset,) -> SpectroDataset:
-    assert cfg.spectral, "La configuration ne demande aucune analyse spectrale veuillez revoir les paramètres"
-    sds = build_spectro_dataset(ads, cfg)
-    export_outputs(ads, sds, cfg)
-    plot_spectro(sds=sds, cfg=cfg)
-    return sds
 
 def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     """
@@ -1277,9 +1320,6 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     assert cfg.audio_export and cfg.psd_pypam, "audio and psd_pypam must be True to run correctly"
 
     binsize = cfg.data_duration.total_seconds()
-    nfft = cfg.nfft
-    fft_overlap = cfg.overlap
-    bin_overlap = cfg.bin_overlap
     # Dossier input
     audio_folder = get_output_folder_name(cfg, 'audio')
     output_folder = get_output_folder_name(cfg, "psd_pypam")
@@ -1307,9 +1347,9 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
         extension=".wav",
         include_dirs=False,
         binsize=binsize,
-        bin_overlap=bin_overlap,
-        nfft=nfft,
-        fft_overlap=fft_overlap,
+        bin_overlap=cfg.bin_overlap,
+        nfft=cfg.nfft,
+        fft_overlap=cfg.overlap,
         timezone="UTC",
         channel=0,
         dc_subtract=cfg.dc_subtract,
@@ -1339,7 +1379,7 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     )
 
     # Sauvegarde et plot de la médiane
-    psd_hmb.to_netcdf(output_folder / f"PSD_hmd_{nfft}nfft_{fft_overlap}overlap.nc")
+    psd_hmb.to_netcdf(output_folder / f"PSD_hmd_{cfg.nfft}nfft_{cfg.overlap}overlap.nc")
 
 def run_tag(cfg: WorkflowConfig,
             folder_name: str = None,
@@ -1351,12 +1391,12 @@ def run_tag(cfg: WorkflowConfig,
     output_folder = None
     if folder_name is not None:
         output_folder = get_output_folder_name(cfg, kind=folder_name)
-    return cfg.phase_tag, cfg.speed_tags, cfg.navstate_tag, output_folder
+    return cfg.phase_tag, cfg.speed_tag, cfg.navstate_tag, output_folder
 
 # %%
 ######################## CHEMINS D'ACCES DE LA CAMPAGNE ########################
 
-def run_config_dir(df_campaign: pd.DataFrame, year: str):
+def run_config_dir(df_campaign: pd.DataFrame, year: str):  #todo changer en get_config_dir ?
     year_short = year[-2:]
     campaign_ = df_campaign.loc[df_campaign["year"] == year]
 
