@@ -11,9 +11,8 @@ logs.log
 .venv
 
 # PyCharm stuff
-.idea/# DATA
-
+.idea/
+.idea/glider_psd_analysis.iml
+.idea/misc.xml
+#export
 audio/
-audio_test/
-processed/
-audio/Resultats_PyPAM/

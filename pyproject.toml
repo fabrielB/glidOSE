@@ -6,9 +6,19 @@ readme = "README.md"
 authors = [
     { name = "bremonga", email = "gabbremond@gmail.com" }
 ]
-requires-python = ">=3.12"
+requires-python = ">=3.12,<3.13"
+
 dependencies = [
+    "cartopy>=0.26.0",
+    "geodistpy>=0.1.0",
+    "lifewatch-pypam>=1.0.0",
+    "numpy<2",
     "osekit>=1.2.0",
+    "pandas==2.3.3",
+    "pyhydrophone>=0.4.0",
+    "scikit-maad>=1.5.2",
+    "seaborn>=0.13.0",
+    "xarray==2023.8.0",
 ]
 
 [project.scripts]
@@ -17,3 +27,8 @@ glider-psd-analysis = "glider_psd_analysis:main"
 [build-system]
 requires = ["uv_build>=0.12.5,<0.13.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "ruff>=0.17.5",
+]
