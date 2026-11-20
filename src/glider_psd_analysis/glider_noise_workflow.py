@@ -425,11 +425,123 @@ class WorkflowConfig:
             for k, (lo, hi) in self.active_criteria.items()
         )
 
+
     def __post_init__(self) -> None:
-        """Verifie que les clées données dans speed_criteria ne sont pas erronnées"""
+        """Validate configuration parameters and incompatible options."""
+
+        # --- Time boundaries ---
+        for name in ("begin", "end"):
+            value = getattr(self, name)
+
+            if value is not None:
+                timestamp = pd.Timestamp(value)
+
+                if timestamp.tz is None:
+                    raise ValueError(
+                        f"{name} must be timezone-aware. "
+                        f"Received timezone-naive timestamp: {value!r}."
+                    )
+
+                setattr(self, name, timestamp)
+
+        if self.begin is not None and self.end is not None:
+            if self.begin >= self.end:
+                raise ValueError(
+                    f"'begin' must be earlier than 'end'. "
+                    f"Received begin={self.begin}, end={self.end}."
+                )
+
+        # --- Speed criteria ---
         unknown = set(self.speed_criteria) - set(SPEED_KEYS)
+
         if unknown:
-            raise ValueError(f"Clés inconnues dans speed_criteria : {sorted(unknown)}")
+            raise ValueError(
+                f"Unknown speed criteria: {sorted(unknown)}. "
+                f"Allowed values are {SPEED_KEYS}."
+            )
+
+        for key, bounds in self.speed_criteria.items():
+            if bounds is None:
+                continue
+
+            if len(bounds) != 2:
+                raise ValueError(
+                    f"Speed criterion '{key}' must contain exactly "
+                    f"two values: (lower_bound, upper_bound)."
+                )
+
+            lo, hi = bounds
+
+            if not np.isfinite(lo) or not np.isfinite(hi) or lo >= hi:
+                raise ValueError(
+                    f"Invalid bounds for '{key}': {bounds}. "
+                    "Bounds must be finite and lower_bound < upper_bound."
+                )
+
+        # --- Granularity ---
+        allowed_granularities = ("episode", "audiodata")
+
+        if self.granularity not in allowed_granularities:
+            raise ValueError(
+                f"Invalid granularity: {self.granularity!r}. "
+                f"Expected one of {allowed_granularities}."
+            )
+
+        # --- Navigation ---
+        if self.active_criteria and self.nav_csv is None:
+            raise ValueError(
+                "'nav_csv' is required when speed criteria are enabled."
+            )
+
+        if self.nav_csv is not None and not (self.nav_ascent or self.nav_descent):
+            raise ValueError(
+                "At least one navigation state must be enabled: "
+                "'nav_ascent' or 'nav_descent'."
+            )
+
+        # --- Spectral analysis ---
+        if self.psd_pypam and not self.audio_export:
+            raise ValueError(
+                "'psd_pypam=True' requires 'audio_export=True' "
+                "because PyPAM reads the exported WAV files."
+            )
+
+        if not 0 <= self.overlap < 1:
+            raise ValueError(
+                f"'overlap' must be in [0, 1). Received {self.overlap}."
+            )
+
+        if not 0 <= self.bin_overlap < 1:
+            raise ValueError(
+                f"'bin_overlap' must be in [0, 1). "
+                f"Received {self.bin_overlap}."
+            )
+
+        # --- Durations and ratios ---
+        if self.data_duration <= pd.Timedelta(0):
+            raise ValueError("'data_duration' must be strictly positive.")
+
+        if self.win_duration_s <= 0:
+            raise ValueError("'win_duration_s' must be strictly positive.")
+
+        if not 0 <= self.min_populated_ratio <= 1:
+            raise ValueError(
+                "'min_populated_ratio' must be between 0 and 1."
+            )
+
+        if self.first is not None and self.first < 0:
+            raise ValueError("'first' must be non-negative.")
+
+        if self.last is not None and self.last < 0:
+            raise ValueError("'last' must be non-negative.")
+
+        if (
+            self.first is not None
+            and self.last is not None
+            and self.first >= self.last
+        ):
+            raise ValueError("'first' must be strictly smaller than 'last'.")
+
 
 
 # %%
