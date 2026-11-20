@@ -1132,27 +1132,24 @@ def get_output_folder_name(cfg: WorkflowConfig, kind: str) -> Path:
         raise ValueError(msg) from None
 
     minutes = int(cfg.data_duration.total_seconds() // 60)
+    parts = [
+        cfg.phase_tag,
+        f"{minutes}min",
+        label,
+        f"{cfg.output_fs / 1e3:g}kHz",
+    ]
+
     if kind != "audio_json":
-        name = "_".join(
-            part
-            for part in (
-                cfg.phase_tag,
-                f"{minutes}min",
-                label,
-                f"{cfg.output_fs / 1e3:g}kHz",
-                cfg.navstate_tag,
-                cfg.speed_tag,
-                cfg.granularity,
-                str(cfg.campaign_year),
-            )
-            if part  # ignore les parties vides (pas de phase, pas de vitesse)
-        )
+        parts.extend([
+            cfg.navstate_tag,
+            cfg.speed_tag,
+            cfg.granularity,
+            str(cfg.campaign_year),
+        ])
     else:
-        name = "_".join([cfg.phase_tag,
-                         f"{minutes}min",
-                         label,
-                         f"{cfg.output_fs / 1e3:g}kHz",
-                         str(cfg.campaign_year)])
+        parts.append(str(cfg.campaign_year))
+
+    name = "_".join(part for part in parts if part)
     return Path(cfg.output_dir).joinpath(*parent, name)
 
 
