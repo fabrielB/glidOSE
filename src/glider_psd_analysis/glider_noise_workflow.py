@@ -203,7 +203,7 @@ class WorkflowConfig:
           Optional time boundaries of the processing period.
           Timestamps must be timezone-aware. If None, the corresponding
           boundary is inferred from the available audio files.
-      campain_year : str, default="2026"
+      campaign_year : str, default="2026"
           Campaign year used in output folder names.
       first, last : int or None, default=None
           Indices defining the AudioData subset to process after cleaning.
@@ -333,7 +333,7 @@ class WorkflowConfig:
     data_duration: pd.Timedelta = pd.Timedelta(minutes=1)
     begin: pd.Timestamp | None = None
     end: pd.Timestamp | None = None
-    campain_year: str = "2026"
+    campaign_year: str = "2026"
     first: int | None = None
     last: int | None = None
 
@@ -407,7 +407,7 @@ class WorkflowConfig:
         return nav_.sort_values("Timestamp").reset_index(drop=True)
 
     @property
-    def navstate(self):
+    def navstate_tag(self):
         """Etat de navigation utile pour les fonctions de nommage"""
         return "all" if all([self.nav_ascent, self.nav_descent]) or self.nav_csv is None \
             else "ascent" if self.nav_ascent else "descent"
@@ -433,7 +433,7 @@ class WorkflowConfig:
         return 20 * np.log10(self.adc_voltage) - (self.sensitivity_db + self.preamp_gain)
 
     @property
-    def get_phase_tag(self) -> str:
+    def phase_tag(self) -> str:
         """Préfixe `n_audio` : identifiant de phase utilisable dans un nom de fichier.
         - dates begin/end si renseignées (format sans ':' ni espace, interdits sous Windows) ;
         - indices first/last si un sous-ensemble est demandé (relatifs au dataset nettoyé).
@@ -463,7 +463,7 @@ class WorkflowConfig:
         return {k: v for k, v in self.speed_criteria.items() if v is not None}
 
     @property
-    def get_speed_tag(self) -> str:
+    def speed_tag(self) -> str:
         return "_".join(
             f"{k}{lo}-{hi}{SPEED_UNITS[k]}"
             for k, (lo, hi) in self.active_criteria.items()
@@ -1136,23 +1136,23 @@ def get_output_folder_name(cfg: WorkflowConfig, kind: str) -> Path:
         name = "_".join(
             part
             for part in (
-                cfg.get_phase_tag,
+                cfg.phase_tag,
                 f"{minutes}min",
                 label,
                 f"{cfg.output_fs / 1e3:g}kHz",
-                cfg.navstate,
-                cfg.get_speed_tag,
+                cfg.navstate_tag,
+                cfg.speed_tag,
                 cfg.granularity,
-                str(cfg.campain_year),
+                str(cfg.campaign_year),
             )
             if part  # ignore les parties vides (pas de phase, pas de vitesse)
         )
     else:
-        name = "_".join([cfg.get_phase_tag,
+        name = "_".join([cfg.phase_tag,
                          f"{minutes}min",
                          label,
                          f"{cfg.output_fs / 1e3:g}kHz",
-                         str(cfg.campain_year)])
+                         str(cfg.campaign_year)])
     return Path(cfg.output_dir).joinpath(*parent, name)
 
 
@@ -1242,7 +1242,7 @@ def run_osekit_noise_removal(
         end=ads_work.end,
     )
 
-    removed, df_speed = clean_dataset(
+    removed_ads, df_speed_params = clean_dataset(
         cfg,
         ads_work,
         noisy_intervals,
@@ -1251,9 +1251,9 @@ def run_osekit_noise_removal(
 
     if not ads_work.data:
         print("Aucune donnée ne satisfait les critères de nettoyage.")
-        return ads_work, df_speed
+        return ads_work, df_speed_params
 
-    print(f"{len(removed)} datas de {cfg.data_duration}min retirées au total")
+    print(f"{len(removed_ads)} datas de {cfg.data_duration}min retirées au total")
     ads_work.data = ads_work.data[cfg.first:cfg.last]
 
     # création des spectrodata si la config le demande
@@ -1263,7 +1263,7 @@ def run_osekit_noise_removal(
     print(f"{len(ads_work.data)} data retenues pour l'export")
     export_outputs(ads_work, sds_work, cfg)
 
-    return ads_work, df_speed
+    return ads_work, df_speed_params
 
 def run_osekit_frequency_analysis(cfg: WorkflowConfig,ads: AudioDataset,) -> SpectroDataset:
     assert cfg.spectral, "La configuration ne demande aucune analyse spectrale veuillez revoir les paramètres"
@@ -1351,20 +1351,17 @@ def run_tag(cfg: WorkflowConfig,
     Renvoie les noms des tags de phase ou de vitesse selon ce qu'éxecute la configuration. Possibilité de renvoyer
     le nom des fichiers écrits sur disque en renseignant le kind voulu.
     """
-    phase_tags = cfg.get_phase_tag
-    speed_tags = cfg.get_speed_tag
-    navstate_tag = cfg.navstate
     output_folder = None
     if folder_name is not None:
         output_folder = get_output_folder_name(cfg, kind=folder_name)
-    return phase_tags, speed_tags, navstate_tag, output_folder
+    return cfg.phase_tag, cfg.speed_tags, cfg.navstate_tag, output_folder
 
 # %%
 ######################## CHEMINS D'ACCES DE LA CAMPAGNE ########################
 
-def run_config_dir(df_campain: pd.DataFrame, year: str):
+def run_config_dir(df_campaign: pd.DataFrame, year: str):
     year_short = year[-2:]
-    campaign_ = df_campain.loc[df_campain["year"] == year]
+    campaign_ = df_campaign.loc[df_campaign["year"] == year]
 
     mission_num = campaign_["mission_number"].iloc[0]
     MISSION_NAME = f"MISSION_{mission_num}_OHAGEODAMS_{year}"
@@ -1376,25 +1373,25 @@ def run_config_dir(df_campain: pd.DataFrame, year: str):
 
 def read_campaign_info(csv_path: Path, year: str)-> dict:
     if not csv_path.exists():
-        dico_campain = dict(
+        dico_campaign = dict(
             year=('2024','2025','2026'),
             mission_number=(58,60,62),
             begin_cpg=(pd.Timestamp("2024-02-24 10:00:00", tz="UTC"),pd.Timestamp("2025-01-19 00:10:00", tz="UTC"),pd.Timestamp("2026-02-10 06:10:00", tz="UTC")),
             end_cpg=(pd.Timestamp("2024-03-01 05:10:00", tz="UTC"),pd.Timestamp("2025-01-28 20:10:00", tz="UTC"),pd.Timestamp("2026-02-18 23:00:00", tz="UTC")),
         )
-        df_campain = pd.DataFrame(dico_campain)
-        df_campain.to_csv(csv_path, index=False)
+        df_campaign = pd.DataFrame(dico_campaign)
+        df_campaign.to_csv(csv_path, index=False)
     else:
-        print("Reading campain infos from info_campaigns.csv file in folder")
-        df_campain = pd.read_csv(csv_path, dtype={"year": str})
-        df_campain["begin_cpg"] = pd.to_datetime(df_campain["begin_cpg"], utc=True)
-        df_campain["end_cpg"] = pd.to_datetime(df_campain["end_cpg"], utc=True)
-    campaign = df_campain.loc[df_campain["year"] == year]
+        print("Reading campaign infos from info_campaigns.csv file in folder")
+        df_campaign = pd.read_csv(csv_path, dtype={"year": str})
+        df_campaign["begin_cpg"] = pd.to_datetime(df_campaign["begin_cpg"], utc=True)
+        df_campaign["end_cpg"] = pd.to_datetime(df_campaign["end_cpg"], utc=True)
+    campaign = df_campaign.loc[df_campaign["year"] == year]
 
-    return dict(mission_dir=run_config_dir(df_campain, year)[0],
-                audio_path=run_config_dir(df_campain, year)[1],
-                nav_path=run_config_dir(df_campain, year)[2],
-                campaign_ = df_campain.loc[df_campain["year"] == year],
+    return dict(mission_dir=run_config_dir(df_campaign, year)[0],
+                audio_path=run_config_dir(df_campaign, year)[1],
+                nav_path=run_config_dir(df_campaign, year)[2],
+                campaign_ = df_campaign.loc[df_campaign["year"] == year],
                 begin_cpg=campaign["begin_cpg"].iloc[0],
                 end_cpg=campaign["end_cpg"].iloc[0])
 
@@ -1439,7 +1436,7 @@ if __name__ == "__main__":
         # exclusion du bruit (None pour désactiver)
         nav_csv=MISSION_DIR / NAV_PATH,
         noise_history_csv=MISSION_DIR / "APRES_MISSION" / "NAV" / "seaexplorer_noise_history.csv",
-        campain_year=year,
+        campaign_year=year,
         dc_subtract=True,
         sensitivity_db=-200.2,  # hydrophone seul
         preamp_gain=25.5,
