@@ -14,6 +14,8 @@ from scipy.fft import next_fast_len
 from osekit.core import audio_file_manager as afm
 from osekit.utils.audio import Normalization
 
+SPEED_UNITS = {"stw": "cm.s-1", "pitch": "deg", "vz": "cm.s-1"}
+SPEED_KEYS = ("stw", "pitch", "vz")
 
 ######################## PARAMÈTRES (structure) ########################
 @dataclass
@@ -138,8 +140,6 @@ class WorkflowConfig:
           Spectral analysis window duration in seconds.
       overlap : float, default=0.0
           Fractional overlap between consecutive FFT windows.
-          Must be 0.5 when Welch export is enabled, according to the
-          OSEkit Welch processing convention.
 
       PyPAM spectral analysis
       ----------------------
@@ -197,7 +197,9 @@ class WorkflowConfig:
     nav_depth_limit: float = 100.0  # profondeur en m, positive = sous l'eau et inversement
     nav_ascent: bool = True
     nav_descent: bool = True
-    speed_criteria: dict = field(default_factory=lambda: dict(stw=None, pitch=None, vz=None))
+    speed_criteria: dict[str, tuple[float, float] | None] = field(
+        default_factory=lambda: dict(stw=None, pitch=None, vz=None)
+    )
     granularity: str = "episode"
     #todo mettre ces valeurs en timedelta et retirer le "_s"
     pilot_delay_s: float = 6.0
@@ -213,7 +215,7 @@ class WorkflowConfig:
     spectrum: bool = False
     plot_spectrogram: bool = False
     start_plot: int = 0
-    stop_plot: int = None
+    stop_plot: int | None = None
     win_duration_s: float = 1.0
     overlap: float = 0.0
 
@@ -226,7 +228,7 @@ class WorkflowConfig:
 
     @cached_property
     def raw_fs(self) -> float:
-        """Fréquence d'échantillonnage des audios bruts (lue dans le 1er fichier)."""
+        """Raw audios'sampling frequency (read from the 1st file of the audio folder)."""
         first = next(
             (
                 p for p in Path(self.audio_dir).rglob("*")
@@ -241,8 +243,8 @@ class WorkflowConfig:
         return sample_rate
 
     @cached_property
-    def nav(self):
-        """Création du DataFrame de nav a partir du fichier csv renseigné en config"""
+    def nav(self)-> pd.DataFrame:
+        """Creation of the navigation DataFrame from the nav_csv dir attribute"""
         if self.nav_csv is None:
             raise ValueError("nav_csv must be set before reading navstate")
         nav_ = pd.read_csv(self.nav_csv, parse_dates=["Timestamp"])
@@ -250,36 +252,36 @@ class WorkflowConfig:
 
     @property
     def navstate_tag(self):
-        """Etat de navigation utile pour les fonctions de nommage"""
+        """State of navigation, useful for naming methods"""
         return "all" if all([self.nav_ascent, self.nav_descent]) or self.nav_csv is None \
             else "ascent" if self.nav_ascent else "descent"
 
     @property
     def output_fs(self) -> float:
-        """Fréquence d'échantillonnage des audios exportés."""
+        """Sample frequency of exported audios."""
         return self.resample_fs if self.resample_fs is not None else self.raw_fs
 
     @property
-    def nfft(self):
-        """Calcul le nfft correspondant à win_duration_s optimal en termes de vitesse de calcul"""
+    def nfft(self) -> int:
+        """Calculation of optimal FFT length superior or equal to win_duration_s's corresponding sample length (computation speed wise)"""
         return next_fast_len(round(self.win_duration_s * self.output_fs), real=True)
 
     @property
     def spectral(self) -> bool:
-        """True si la config demande de faire une analyse spectrale avec Osekit, sinon False"""
+        """True if Osekit spectral analysis is required by configuration attributes"""
         return self.plot_spectrogram or self.welch or self.spectrogram or self.spectrum
 
     @property
     def end_to_end_db(self) -> float:
-        """Calcul la sensibilité totale en db à partir des données de calibration de la config"""
+        """Computation of total sensitivity in dB, based on calibration information."""
         return 20 * np.log10(self.adc_voltage) - (self.sensitivity_db + self.preamp_gain)
 
     @property
     def phase_tag(self) -> str:
-        """Préfixe `n_audio` : identifiant de phase utilisable dans un nom de fichier.
-        - dates begin/end si renseignées (format sans ':' ni espace, interdits sous Windows) ;
-        - indices first/last si un sous-ensemble est demandé (relatifs au dataset nettoyé).
-        Chaîne vide si rien n'est renseigné.
+        """Temporal phase id useful in file naming :
+            - dates begin/end if informed in config,
+            - index first/last if subset of clean dataset is asked,
+        empty otherwise.
         """
         parts = []
 
@@ -301,7 +303,7 @@ class WorkflowConfig:
 
     @property
     def active_criteria(self) -> dict[str, list[float]]:
-        """Seuls les critères renseignés (clé absente ou None = ignoré)."""
+        """ONLY informed criteria as config attributes (absent key or None = ignored)."""
         return {k: v for k, v in self.speed_criteria.items() if v is not None}
 
     @property
