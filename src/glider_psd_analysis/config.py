@@ -14,8 +14,8 @@ from scipy.fft import next_fast_len
 from osekit.core import audio_file_manager as afm
 from osekit.utils.audio import Normalization
 
-SPEED_UNITS = {"stw": "cm.s-1", "pitch": "deg", "vz": "cm.s-1"}
-SPEED_KEYS = ("stw", "pitch", "vz")
+SPEED_UNITS = {"stw": "cm.s-1", "pitch": "deg", "vz": "cm.s-1", "ballast": "mL"}
+SPEED_KEYS = ("stw", "pitch", "vz", "ballast")
 
 ######################## PARAMÈTRES (structure) ########################
 @dataclass
@@ -93,7 +93,7 @@ class WorkflowConfig:
           samples satisfy Depth < -nav_depth_limit. #todo inverser le signe de depth (plus logique?)
       nav_ascent, nav_descent : bool, default=True
           Whether ascending and descending navigation episodes are retained.
-      speed_criteria : dict, default={"stw": None, "pitch": None, "vz": None} #todo ajouter ballast
+      speed_criteria : dict, default={"stw": None, "pitch": None, "vz": None, "ballast": None}
           Optional minimum and maximum bounds for speed-related parameters.
           Supported keys are "stw", "pitch" and "vz".
           Values are expressed as (lower_bound, upper_bound), with:
@@ -198,7 +198,7 @@ class WorkflowConfig:
     nav_ascent: bool = True
     nav_descent: bool = True
     speed_criteria: dict[str, tuple[float, float] | None] = field(
-        default_factory=lambda: dict(stw=None, pitch=None, vz=None)
+        default_factory=lambda: dict(stw=None, pitch=None, vz=None, ballast=None)
     )
     granularity: str = "episode"
     #todo mettre ces valeurs en timedelta et retirer le "_s"

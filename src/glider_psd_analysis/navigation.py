@@ -9,7 +9,7 @@ from src.glider_psd_analysis.nav_analysis_workflow import compute_stw, vertical_
 
 EPISODE_COLUMNS = {"stw": "Average STW", "pitch": "Average Pitch", "vz": "Average Vz"}
 INTERVAL_COLUMNS = ("Beginning timestamps", "End timestamps")
-SPEED_KEYS = ("stw", "pitch", "vz")
+SPEED_KEYS = ("stw", "pitch", "vz", "ballast")
 
 
 def within(x: float | pd.Series, lo: float, hi: float) -> bool | pd.Series:
@@ -78,7 +78,7 @@ def select_episodes(
         Navigation states to retain (e.g. "Going up", "Going down").
     speed_criteria : dict or None, default=None
         Minimum and maximum bounds for speed-related parameters.
-        Supported keys are "stw", "pitch" and "vz".
+        Supported keys are "stw", "pitch", "vz" and "ballast".
     granularity : str or None, default=None
         Temporal scale used to evaluate speed criteria. Speed criteria
         are applied here only when granularity is "episode".
@@ -249,7 +249,7 @@ def compute_speed_params(
     """Compute mean speed-related parameters over a time interval.
 
     The parameters are mean absolute speed through water (STW), pitch
-    angle and vertical velocity.
+    angle, vertical velocity and ballast.
 
     Parameters
     ----------
@@ -261,7 +261,7 @@ def compute_speed_params(
     Returns
     -------
     tuple
-        Mean absolute STW, pitch angle and vertical velocity, followed
+        Mean absolute STW, pitch angle, vertical velocity and ballast, followed
         by the number of navigation samples used.
     """
     nav_sorted = nav.sort_values("Timestamp")
@@ -288,13 +288,14 @@ def compute_speed_params(
     stw_ep = np.abs(compute_stw(nav_ep))
     pitch_ep = np.abs(nav_ep["Pitch"].to_numpy())
     vz_ep = np.abs(vertical_velocity(nav_ep))
+    ballast_ep = np.abs(nav_ep["BallastPos"].to_numpy())
 
     if np.isnan(np.mean(stw_ep)) or np.isnan(np.mean(pitch_ep)) or np.isnan(np.mean(vz_ep)):
         raise ValueError(
             f"Un paramètre de vitesse est calculé à NaN entre {begin} et {end}."
         )
 
-    return np.mean(stw_ep), np.mean(pitch_ep), np.mean(vz_ep), len(nav_ep)
+    return np.mean(stw_ep), np.mean(pitch_ep), np.mean(vz_ep), np.mean(ballast_ep), len(nav_ep)
 
 def get_nav_noise(
     nav: pd.DataFrame,

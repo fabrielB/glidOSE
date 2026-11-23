@@ -336,7 +336,7 @@ def run_preprocessing(cfg: WorkflowConfig,
     """Prepare the data shared by all the runs that use the same raw material.
 
      Build the audio dataset and, if a navigation file is configured, the navigation
-     episodes with their mean speed parameters (STW, pitch, ballast and vertical speed).
+     episodes with their mean speed parameters (STW, pitch, vertical speed and ballast).
 
      Parameters
      ----------

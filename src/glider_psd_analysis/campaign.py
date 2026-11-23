@@ -10,7 +10,7 @@ def run_config_dir(df_campaign: pd.DataFrame, year: str):  #todo changer en get_
     Parameters
     ----------
     df_campaign : pd.DataFrame
-        Dataframe summarizing campaigns basic information
+        summarizing campaigns basic information
     year : str
         year of the campaign of interest
     """

@@ -85,8 +85,8 @@ def clean_dataset(
                 delete_noise(noisy_intervals, ad)
             if (criteria and cfg.granularity == "audiodata"
                     and ad.populated_ratio > min_populated_ratio):
-                stw, pitch, vz, n = compute_speed_params(cfg.nav, ad.begin, ad.end)
-                speed_params[i] = stw, pitch, vz, n
+                stw, pitch, vz, ballast, n = compute_speed_params(cfg.nav, ad.begin, ad.end)
+                speed_params[i] = stw, pitch, vz, ballast, n
                 values = dict(stw=stw, pitch=pitch, vz=vz)
                 if not all(within(values[k], lo, hi) for k, (lo, hi) in criteria.items()):
                     ad.items = [AudioItem(file=None, begin=ad.begin, end=ad.end)]
@@ -94,6 +94,6 @@ def clean_dataset(
     df_speed_params = pd.DataFrame(
         speed_params,
         index=[ad.begin for ad in ads.data],  # before remove_empty_data
-        columns=["stw", "pitch", "vz", "samples amount"],
+        columns=["stw", "pitch", "vz", "ballast", "samples amount"],
     )
     return ads.remove_empty_data(threshold=min_populated_ratio), df_speed_params
