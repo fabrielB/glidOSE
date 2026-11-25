@@ -95,11 +95,12 @@ class WorkflowConfig:
           Whether ascending and descending navigation episodes are retained.
       speed_criteria : dict, default={"stw": None, "pitch": None, "vz": None, "ballast": None}
           Optional minimum and maximum bounds for speed-related parameters.
-          Supported keys are "stw", "pitch" and "vz".
+          Supported keys are "stw", "pitch", "vz" and "ballast".
           Values are expressed as (lower_bound, upper_bound), with:
           - stw: speed through water in cm/s;
           - pitch: absolute pitch angle in degrees;
           - vz: absolute vertical velocity in cm/s.
+          - ballast: absolute ballast in mL.
           None means that the corresponding criterion is disabled.
       granularity : {"episode", "audiodata"}, default="episode" # todo renommer episode différement (trop ambigue)
           Temporal scale used to evaluate speed criteria:

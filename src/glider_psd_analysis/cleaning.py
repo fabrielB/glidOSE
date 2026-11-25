@@ -78,7 +78,7 @@ def clean_dataset(
     criètres de vitesse requis sont considérés comme bruyants.
     """
     criteria = cfg.active_criteria
-    speed_params = np.full((len(ads.data), 4), np.nan)
+    speed_params = np.full((len(ads.data), 5), np.nan)
     if not noisy_intervals.empty or criteria:
         for i, ad in enumerate(ads.data):
             if not noisy_intervals.empty:
@@ -87,7 +87,7 @@ def clean_dataset(
                     and ad.populated_ratio > min_populated_ratio):
                 stw, pitch, vz, ballast, n = compute_speed_params(cfg.nav, ad.begin, ad.end)
                 speed_params[i] = stw, pitch, vz, ballast, n
-                values = dict(stw=stw, pitch=pitch, vz=vz)
+                values = dict(stw=stw, pitch=pitch, vz=vz, ballast=ballast)
                 if not all(within(values[k], lo, hi) for k, (lo, hi) in criteria.items()):
                     ad.items = [AudioItem(file=None, begin=ad.begin, end=ad.end)]
 

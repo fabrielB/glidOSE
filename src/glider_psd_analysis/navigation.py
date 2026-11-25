@@ -4,18 +4,37 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from config import SPEED_KEYS
 
-from src.glider_psd_analysis.nav_analysis_workflow import compute_stw, vertical_velocity # todo mettre ces fonctions dans ce module directement au lieu de les importer
 
-EPISODE_COLUMNS = {"stw": "Average STW", "pitch": "Average Pitch", "vz": "Average Vz"}
+EPISODE_COLUMNS = {"stw": "Average STW", "pitch": "Average Pitch", "vz": "Average Vz", "ballast": "Average Ballast"}
 INTERVAL_COLUMNS = ("Beginning timestamps", "End timestamps")
-SPEED_KEYS = ("stw", "pitch", "vz", "ballast")
+
+
+
+def elapsed_seconds(timestamps: pd.Series, t0=None) -> np.ndarray:
+    """Secondes écoulées depuis ``t0`` (par défaut le premier timestamp)."""
+    t0 = timestamps.iloc[0] if t0 is None else t0
+    return (timestamps - t0).dt.total_seconds().to_numpy()
+
+def vertical_velocity(nav: pd.DataFrame) -> np.ndarray:
+    """Vitesse verticale (cm/s), dérivée de la profondeur (m) par rapport au temps."""
+    return np.gradient(nav["Depth"].to_numpy(float), elapsed_seconds(nav["Timestamp"])) * 1e2
+
+
+def compute_stw(nav: pd.DataFrame, min_abs_pitch_deg: float = 0.0) -> np.ndarray:
+    """Speed through water (cm/s), première approximation : |Vz| / sin(pitch)."""
+    pitch_deg = nav["Pitch"].to_numpy(float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        stw = np.abs(vertical_velocity(nav)) / np.sin(np.deg2rad(pitch_deg))
+    stw[np.abs(pitch_deg) <= min_abs_pitch_deg] = np.nan
+    return stw
+
 
 
 def within(x: float | pd.Series, lo: float, hi: float) -> bool | pd.Series:
     """Check whether values fall within the half-open interval [lo, hi)."""
     return (x >= lo) & (x < hi)
-
 
 def get_pilot_noise(noise_hist: pd.DataFrame) -> pd.DataFrame:
     """Extract pilot noise intervals from non-zero control activity.
@@ -234,7 +253,7 @@ def get_episode_spd_criteria(nav, nav_ep):
     """
     nav = nav.sort_values("Timestamp").copy()
     rows = [
-        compute_speed_params(nav, b, e)[:3]
+        compute_speed_params(nav, b, e)[:4]
         for b, e in zip(nav_ep[INTERVAL_COLUMNS[0]], nav_ep[INTERVAL_COLUMNS[1]])
     ]
     cols = [EPISODE_COLUMNS[k] for k in SPEED_KEYS]
@@ -290,12 +309,25 @@ def compute_speed_params(
     vz_ep = np.abs(vertical_velocity(nav_ep))
     ballast_ep = np.abs(nav_ep["BallastPos"].to_numpy())
 
-    if np.isnan(np.mean(stw_ep)) or np.isnan(np.mean(pitch_ep)) or np.isnan(np.mean(vz_ep)):
-        raise ValueError(
-            f"Un paramètre de vitesse est calculé à NaN entre {begin} et {end}."
-        )
+    means = np.array([
+        np.mean(stw_ep),
+        np.mean(pitch_ep),
+        np.mean(vz_ep),
+        np.mean(ballast_ep),
+    ])
 
-    return np.mean(stw_ep), np.mean(pitch_ep), np.mean(vz_ep), np.mean(ballast_ep), len(nav_ep)
+    if not np.isfinite(means).all():
+        raise ValueError(
+            f"Un paramètre de vitesse est invalide entre {begin} et {end}."
+        )
+    return tuple(means)
+    #
+    # if np.isnan(np.mean(stw_ep)) or np.isnan(np.mean(pitch_ep)) or np.isnan(np.mean(vz_ep)):
+    #     raise ValueError(
+    #         f"Un paramètre de vitesse est calculé à NaN entre {begin} et {end}."
+    #     )
+    #
+    # return np.mean(stw_ep), np.mean(pitch_ep), np.mean(vz_ep), np.mean(ballast_ep), len(nav_ep)
 
 def get_nav_noise(
     nav: pd.DataFrame,
@@ -339,7 +371,7 @@ def get_nav_noise(
     pandas.DataFrame
         Navigation-related noise intervals, with start and end timestamps.
     """
-    if ascent or descent:
+    if not ascent and not descent:
         raise ValueError("At least one of ascent or descent must be True.")
 
     if episodes is None:
