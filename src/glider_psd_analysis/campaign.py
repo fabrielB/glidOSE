@@ -14,7 +14,6 @@ def run_config_dir(df_campaign: pd.DataFrame, year: str):  #todo changer en get_
     year : str
         year of the campaign of interest
     """
-    year_short = year[-2:]
     campaign_ = df_campaign.loc[df_campaign["year"] == year]
 
     mission_num = campaign_["mission_number"].iloc[0]
@@ -22,7 +21,7 @@ def run_config_dir(df_campaign: pd.DataFrame, year: str):  #todo changer en get_
     MISSION_DIR_ = Path(
         r"L:\acoustock\DATASETS\GLIDER\DATA") / MISSION_NAME
     AUDIO_PATH_ = Path("APRES_MISSION/SCIENCE/AUDIO")
-    NAV_PATH_ = Path(f"APRES_MISSION/NAV/nav{year_short}.csv")
+    NAV_PATH_ = Path(f"APRES_MISSION/NAV/nav.csv")
     return MISSION_DIR_, AUDIO_PATH_, NAV_PATH_
 
 def read_campaign_info(csv_path: Path, year: str)-> dict:
