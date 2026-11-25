@@ -468,3 +468,38 @@ def load_noise_history(
     history["Timestamp"] = history["Timestamp"].dt.tz_localize("UTC")
     return history[(history["Timestamp"] >= begin) & (history["Timestamp"] <= end)]
 
+
+def count_noise_state(nav: pd.DataFrame,
+                      noise_hist: pd.DataFrame)-> pd.DataFrame:
+    noise_df = get_pilot_noise(noise_hist)
+
+    def get_noise_state(nav, noise_interval):
+        states = nav.loc[
+            (nav["Timestamp"] >= noise_interval[0])
+            & (nav["Timestamp"] <= noise_interval[1]),
+            "Pilot_state"
+        ].dropna()
+
+        if states.empty:
+            return None
+
+        if states.nunique() == 1:
+            return states.iloc[0]
+
+        return "Mixed"
+    # Link a pilot state to each noise interval
+    noise_df["Pilot_state"] = noise_df.apply(
+        lambda row: get_noise_state(nav, row),
+        axis=1
+    )
+
+    # Count the amount of noisy intervals for each state
+    noise_counts = noise_df["Pilot_state"].value_counts()
+
+    # Compute the duration of noisy intervals for each state
+    noise_df["duration"] = (
+            noise_df["end"] - noise_df["begin"]
+    ).dt.total_seconds()
+
+    noise_duration = noise_df.groupby("Pilot_state")["duration"].sum()
+    return noise_counts, noise_duration
