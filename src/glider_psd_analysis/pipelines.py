@@ -164,6 +164,7 @@ def build_noisy_intervals(
                 depth_lim=cfg.nav_depth_limit,
                 descent=cfg.nav_descent,
                 ascent=cfg.nav_ascent,
+                pilot_state=cfg.nav_pilot_state,
                 speed_criteria=cfg.active_criteria,
                 min_duration_s=cfg.min_duration_s,
                 granularity=cfg.granularity

@@ -16,6 +16,7 @@ from osekit.utils.audio import Normalization
 
 SPEED_UNITS = {"stw": "cm.s-1", "pitch": "deg", "vz": "cm.s-1", "ballast": "mL"}
 SPEED_KEYS = ("stw", "pitch", "vz", "ballast")
+PILOT_KEYS = ("auto_all", "manual_all", "auto_ballast", "auto_pitch")
 
 ######################## PARAMÈTRES (structure) ########################
 @dataclass
@@ -93,6 +94,8 @@ class WorkflowConfig:
           samples satisfy Depth < -nav_depth_limit. #todo inverser le signe de depth (plus logique?)
       nav_ascent, nav_descent : bool, default=True
           Whether ascending and descending navigation episodes are retained.
+      pilot_state: str or None, default=None
+          Either manual or automatic. Supported keys are "Auto all", "Manual all", "Ballast auto" and "Pitch auto".
       speed_criteria : dict, default={"stw": None, "pitch": None, "vz": None, "ballast": None}
           Optional minimum and maximum bounds for speed-related parameters.
           Supported keys are "stw", "pitch", "vz" and "ballast".
@@ -198,6 +201,7 @@ class WorkflowConfig:
     nav_depth_limit: float = 100.0  # profondeur en m, positive = sous l'eau et inversement
     nav_ascent: bool = True
     nav_descent: bool = True
+    nav_pilot_state: str | None = None
     speed_criteria: dict[str, tuple[float, float] | None] = field(
         default_factory=lambda: dict(stw=None, pitch=None, vz=None, ballast=None)
     )
@@ -256,6 +260,12 @@ class WorkflowConfig:
         """State of navigation, useful for naming methods"""
         return "all" if all([self.nav_ascent, self.nav_descent]) or self.nav_csv is None \
             else "ascent" if self.nav_ascent else "descent"
+
+    @property
+    def pilot_state_tag(self):
+        """State of pilot, useful for naming methods"""
+        return "all" if self.nav_pilot_state is None or self.nav_csv is None \
+            else self.nav_pilot_state
 
     @property
     def output_fs(self) -> float:
@@ -367,6 +377,15 @@ class WorkflowConfig:
                     "Bounds must be finite and lower_bound < upper_bound."
                 )
 
+        # --- Speed criteria ---
+        unknown = set(self.nav_pilot_state) - set(PILOT_KEYS)
+
+        if unknown:
+            raise ValueError(
+                f"Unknown pilot state: {sorted(unknown)}. "
+                f"Allowed values are {PILOT_KEYS}."
+            )
+
         # --- Granularity ---
         allowed_granularities = ("episode", "audiodata")
 
@@ -380,6 +399,11 @@ class WorkflowConfig:
         if self.active_criteria and self.nav_csv is None:
             raise ValueError(
                 "'nav_csv' is required when speed criteria are enabled."
+            )
+
+        if self.nav_pilot_state and self.nav_csv is None:
+            raise ValueError(
+                "'nav_csv' is required when pilot state selection is enabled."
             )
 
         if self.nav_csv is not None and not (self.nav_ascent or self.nav_descent):

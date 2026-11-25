@@ -81,6 +81,7 @@ def get_pilot_noise(noise_hist: pd.DataFrame) -> pd.DataFrame:
 def select_episodes(
     episodes: pd.DataFrame,
     states: list[str],
+    pilot_state: str | None = None,
     speed_criteria: dict | None = None,
     granularity: str | None = None,
 ) -> pd.DataFrame:
@@ -95,6 +96,8 @@ def select_episodes(
         Navigation episodes to filter.
     states : list of str
         Navigation states to retain (e.g. "Going up", "Going down").
+    pilot_state : str | None
+        Piloting state to retain (e.g. "Manual", "Auto" etc.).
     speed_criteria : dict or None, default=None
         Minimum and maximum bounds for speed-related parameters.
         Supported keys are "stw", "pitch", "vz" and "ballast".
@@ -107,7 +110,12 @@ def select_episodes(
     pandas.DataFrame
         Selected episodes, sorted by their start timestamps.
     """
+    # Selection ascent or descent
     selected = episodes[episodes["NavState"].isin(states)]
+    # Selection manual or automatic pilot
+    if pilot_state is not None:
+        selected = selected[selected["Pilot_state"] == pilot_state]
+    # Selection based on speed criteria
     if speed_criteria and granularity == "episode":
         for key, (lo, hi) in speed_criteria.items():
             selected = selected[within(selected[EPISODE_COLUMNS[key]], lo, hi)]
@@ -215,7 +223,7 @@ def get_nav_episodes(
     episode_id = episode_start.loc[valid].cumsum()
     quiet_nav["episode_id"] = episode_id
 
-    grouped = quiet_nav.groupby("episode_id")[["Timestamp","NavState"]]
+    grouped = quiet_nav.groupby("episode_id")[["Timestamp","NavState","Pilot_state"]]
     episode_ends = grouped.last().rename(columns={'Timestamp':INTERVAL_COLUMNS[1]})
     episode_starts = grouped.first().rename(columns={'Timestamp':INTERVAL_COLUMNS[0]})
     nav_episodes = pd.concat([episode_starts[INTERVAL_COLUMNS[0]], episode_ends], axis=1)
@@ -257,7 +265,7 @@ def get_episode_spd_criteria(nav, nav_ep):
         for b, e in zip(nav_ep[INTERVAL_COLUMNS[0]], nav_ep[INTERVAL_COLUMNS[1]])
     ]
     cols = [EPISODE_COLUMNS[k] for k in SPEED_KEYS]
-    nav_ep[cols] = np.array(rows).reshape(-1, 3)
+    nav_ep[cols] = np.asarray(rows).reshape(-1, len(SPEED_KEYS))
     return nav_ep
 
 def compute_speed_params(
@@ -337,6 +345,7 @@ def get_nav_noise(
     depth_lim: float = 50,
     descent: bool = True,
     ascent: bool = True,
+    pilot_state: str | None = None,
     speed_criteria: dict | None = None,
     min_duration_s: float | None = None,
     granularity: str | None = None,
@@ -359,6 +368,8 @@ def get_nav_noise(
         Minimum absolute depth in metres used to identify valid episodes.
     descent, ascent : bool, default=True
         Whether descending and ascending episodes are retained.
+    pilot_state: str | None, default=None
+        Piloting state to retain (e.g. "Manual", "Auto" etc.).
     speed_criteria : dict or None, default=None
         Optional minimum and maximum bounds for speed-related parameters.
     min_duration_s : float or None, default=None
@@ -383,7 +394,7 @@ def get_nav_noise(
         )
 
     states = (["Going up"] if ascent else []) + (["Going down"] if descent else [])
-    kept = select_episodes(episodes, states, speed_criteria, granularity)
+    kept = select_episodes(episodes, states, pilot_state, speed_criteria, granularity)
     return complement_intervals(kept, begin, end)
 
 def delay_noise_intervals(

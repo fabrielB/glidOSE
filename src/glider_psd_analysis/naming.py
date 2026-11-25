@@ -37,6 +37,7 @@ def get_output_folder_name(cfg: WorkflowConfig, kind: str) -> Path:
             cfg.navstate_tag,
             cfg.speed_tag,
             cfg.granularity,
+            cfg.pilot_state_tag,
             str(cfg.campaign_year),
         ])
     else:
