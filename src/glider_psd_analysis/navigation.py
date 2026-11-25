@@ -214,6 +214,7 @@ def get_nav_episodes(
         columns = [
             *INTERVAL_COLUMNS,
             "NavState",
+            "Pilot_state",
         ]
         if with_spd_criteria:
             columns.extend(EPISODE_COLUMNS.values())
@@ -223,6 +224,14 @@ def get_nav_episodes(
     episode_id = episode_start.loc[valid].cumsum()
     quiet_nav["episode_id"] = episode_id
 
+    # verification of unicity of pilot state
+    pilot_state_count = quiet_nav.groupby("episode_id")["Pilot_state"].nunique()
+
+    if (pilot_state_count > 1).any():
+        raise ValueError(
+            "Pilot_state changes within a navigation episode."
+        )
+    # selection of nav episodes
     grouped = quiet_nav.groupby("episode_id")[["Timestamp","NavState","Pilot_state"]]
     episode_ends = grouped.last().rename(columns={'Timestamp':INTERVAL_COLUMNS[1]})
     episode_starts = grouped.first().rename(columns={'Timestamp':INTERVAL_COLUMNS[0]})

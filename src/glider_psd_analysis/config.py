@@ -95,7 +95,7 @@ class WorkflowConfig:
       nav_ascent, nav_descent : bool, default=True
           Whether ascending and descending navigation episodes are retained.
       pilot_state: str or None, default=None
-          Either manual or automatic. Supported keys are "Auto all", "Manual all", "Ballast auto" and "Pitch auto".
+          Either manual or automatic. Supported keys are "auto_all", "manual_all", "auto_ballast" and "auto_pitch".
       speed_criteria : dict, default={"stw": None, "pitch": None, "vz": None, "ballast": None}
           Optional minimum and maximum bounds for speed-related parameters.
           Supported keys are "stw", "pitch", "vz" and "ballast".
@@ -377,12 +377,13 @@ class WorkflowConfig:
                     "Bounds must be finite and lower_bound < upper_bound."
                 )
 
-        # --- Speed criteria ---
-        unknown = set(self.nav_pilot_state) - set(PILOT_KEYS)
-
-        if unknown:
+        # --- Pilot state ---
+        if (
+                self.nav_pilot_state is not None
+                and self.nav_pilot_state not in PILOT_KEYS
+        ):
             raise ValueError(
-                f"Unknown pilot state: {sorted(unknown)}. "
+                f"Unknown pilot state: {self.nav_pilot_state!r}. "
                 f"Allowed values are {PILOT_KEYS}."
             )
 
