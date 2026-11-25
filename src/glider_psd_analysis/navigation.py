@@ -478,15 +478,21 @@ def load_noise_history(
     return history[(history["Timestamp"] >= begin) & (history["Timestamp"] <= end)]
 
 
-def count_noise_state(nav: pd.DataFrame,
-                      noise_hist: pd.DataFrame)-> pd.DataFrame:
-    noise_df = get_pilot_noise(noise_hist)
+def count_noise_state(
+    nav: pd.DataFrame,
+    noise_hist: pd.DataFrame,
+) -> pd.DataFrame:
+    """Count pilot noise events and their cumulative duration by pilot state."""
 
-    def get_noise_state(nav, noise_interval):
+    start_col, end_col = INTERVAL_COLUMNS
+
+    noise_df = get_pilot_noise(noise_hist).copy()
+
+    def get_noise_state(noise_interval):
         states = nav.loc[
-            (nav["Timestamp"] >= noise_interval[0])
-            & (nav["Timestamp"] <= noise_interval[1]),
-            "Pilot_state"
+            (nav["Timestamp"] >= noise_interval[start_col])
+            & (nav["Timestamp"] <= noise_interval[end_col]),
+            "Pilot_state",
         ].dropna()
 
         if states.empty:
@@ -496,19 +502,26 @@ def count_noise_state(nav: pd.DataFrame,
             return states.iloc[0]
 
         return "Mixed"
-    # Link a pilot state to each noise interval
+
+    # Associate a pilot state with each noise interval
     noise_df["Pilot_state"] = noise_df.apply(
-        lambda row: get_noise_state(nav, row),
-        axis=1
+        get_noise_state,
+        axis=1,
     )
 
-    # Count the amount of noisy intervals for each state
-    noise_counts = noise_df["Pilot_state"].value_counts()
-
-    # Compute the duration of noisy intervals for each state
-    noise_df["duration"] = (
-            noise_df["end"] - noise_df["begin"]
+    # Compute the duration of each noise interval
+    noise_df["duration_s"] = (
+        noise_df[end_col] - noise_df[start_col]
     ).dt.total_seconds()
 
-    noise_duration = noise_df.groupby("Pilot_state")["duration"].sum()
-    return noise_counts, noise_duration
+    # Count noise intervals and sum their duration by pilot state
+    noise_counts = (
+        noise_df.groupby("Pilot_state", dropna=False)
+        .agg(
+            noise_count=("duration_s", "size"),
+            total_duration_s=("duration_s", "sum"),
+        )
+        .reset_index()
+    )
+
+    return noise_counts
