@@ -12,7 +12,5 @@ logs.log
 
 # PyCharm stuff
 .idea/
-.idea/glider_psd_analysis.iml
-.idea/misc.xml
 #export
 audio/

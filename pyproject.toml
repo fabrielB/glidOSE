@@ -9,16 +9,11 @@ authors = [
 requires-python = ">=3.12,<3.13"
 
 dependencies = [
-    "cartopy>=0.26.0",
-    "geodistpy>=0.1.0",
-    "lifewatch-pypam>=1.0.0",
-    "numpy<2",
+    "lifewatch-pypam",
     "osekit>=1.2.0",
-    "pandas==2.3.3",
-    "pyhydrophone>=0.4.0",
+    "pandas>=2.3.3",
     "scikit-maad>=1.5.2",
     "seaborn>=0.13.0",
-    "xarray==2023.8.0",
 ]
 
 [project.scripts]
@@ -31,4 +26,12 @@ build-backend = "uv_build"
 [dependency-groups]
 dev = [
     "ruff>=0.17.5",
+]
+
+[tool.uv.sources]
+lifewatch-pypam = { path = "../pypam", editable = true }
+
+[tool.uv]
+constraint-dependencies = [
+    "ipython<=8.27.0",
 ]
