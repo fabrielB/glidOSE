@@ -488,11 +488,11 @@ def count_noise_state(
 
     noise_df = get_pilot_noise(noise_hist).copy()
 
-    def get_noise_state(noise_interval):
+    def get_noise_state(noise_interval, type_state: str):
         states = nav.loc[
             (nav["Timestamp"] >= noise_interval[start_col])
             & (nav["Timestamp"] <= noise_interval[end_col]),
-            "Pilot_state",
+            type_state,
         ].dropna()
 
         if states.empty:
@@ -505,7 +505,11 @@ def count_noise_state(
 
     # Associate a pilot state with each noise interval
     noise_df["Pilot_state"] = noise_df.apply(
-        get_noise_state,
+        lambda row: get_noise_state(row, "Pilot_state"),
+        axis=1,
+    )
+    noise_df["NavState"] = noise_df.apply(
+        lambda row: get_noise_state(row, "NavState"),
         axis=1,
     )
 
