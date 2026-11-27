@@ -337,7 +337,7 @@ def compute_speed_params(
         raise ValueError(
             f"Un paramètre de vitesse est invalide entre {begin} et {end}."
         )
-    return tuple(means)
+    return (*means, len(nav_ep))
     #
     # if np.isnan(np.mean(stw_ep)) or np.isnan(np.mean(pitch_ep)) or np.isnan(np.mean(vz_ep)):
     #     raise ValueError(
@@ -482,7 +482,9 @@ def count_noise_state(
     nav: pd.DataFrame,
     noise_hist: pd.DataFrame,
 ) -> pd.DataFrame:
-    """Count pilot noise events and their cumulative duration by pilot state."""
+    """Count pilot noise events and their cumulative duration
+    by pilot state and navigation state.
+    """
 
     start_col, end_col = INTERVAL_COLUMNS
 
@@ -503,7 +505,7 @@ def count_noise_state(
 
         return "Mixed"
 
-    # Associate a pilot state with each noise interval
+    # Associate navigation and pilot states with each noise interval
     noise_df["Pilot_state"] = noise_df.apply(
         lambda row: get_noise_state(row, "Pilot_state"),
         axis=1,
@@ -518,9 +520,12 @@ def count_noise_state(
         noise_df[end_col] - noise_df[start_col]
     ).dt.total_seconds()
 
-    # Count noise intervals and sum their duration by pilot state
+    # Count noise intervals and sum their duration by both states
     noise_counts = (
-        noise_df.groupby("Pilot_state", dropna=False)
+        noise_df.groupby(
+            ["Pilot_state", "NavState"],
+            dropna=False,
+        )
         .agg(
             noise_count=("duration_s", "size"),
             total_duration_s=("duration_s", "sum"),
