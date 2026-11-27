@@ -23,10 +23,10 @@ import pyhydrophone as pyhy
 import pypam
 import xarray as xr
 
-from config import WorkflowConfig
-from navigation import get_nav_noise, load_noise_history, get_pilot_noise, delay_noise_intervals, get_nav_episodes
-from naming import get_output_folder_name
-from cleaning import clean_dataset
+from glider_psd_analysis.config import WorkflowConfig
+from glider_psd_analysis.navigation import get_nav_noise, load_noise_history, get_pilot_noise, delay_noise_intervals, get_nav_episodes
+from glider_psd_analysis.naming import get_output_folder_name
+from glider_psd_analysis.cleaning import clean_dataset
 
 INTERVAL_COLUMNS = ("Beginning timestamps", "End timestamps")
 

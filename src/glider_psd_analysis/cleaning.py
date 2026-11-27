@@ -7,8 +7,8 @@ from osekit.core.audio_data import AudioData
 from osekit.core.audio_dataset import AudioDataset
 from osekit.core.audio_item import AudioItem
 from osekit.core.event import Event
-from navigation import compute_speed_params, within
-from config import WorkflowConfig
+from glider_psd_analysis.navigation import compute_speed_params, within
+from glider_psd_analysis.config import WorkflowConfig
 
 INTERVAL_COLUMNS = ("Beginning timestamps", "End timestamps")
 
