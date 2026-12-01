@@ -24,9 +24,16 @@ import pypam
 import xarray as xr
 
 from glider_psd_analysis.config import WorkflowConfig
-from glider_psd_analysis.navigation import get_nav_noise, load_noise_history, get_pilot_noise, delay_noise_intervals, get_nav_episodes
-from glider_psd_analysis.naming import get_output_folder_name
+from glider_psd_analysis.navigation import (get_nav_noise, load_noise_history, get_pilot_noise, delay_noise_intervals,
+                                            get_nav_episodes, load_nav_episodes, save_nav_episodes)
+from glider_psd_analysis.naming import get_output_folder_name, get_preprocessed_folder
 from glider_psd_analysis.cleaning import clean_dataset
+from glider_psd_analysis.metadata import (
+    build_preprocessing_metadata,
+    build_nav_episodes_metadata,
+    is_nav_episodes_cache_valid,
+    write_metadata,
+)
 
 INTERVAL_COLUMNS = ("Beginning timestamps", "End timestamps")
 
@@ -332,7 +339,6 @@ def export_outputs(
         sds.write_welch(folder=welch_folder)
 
 def run_preprocessing(cfg: WorkflowConfig,
-                      write_json: bool=False,
                       ) -> tuple[AudioDataset, pd.DataFrame]:
     """Prepare the data shared by all the runs that use the same raw material.
 
@@ -362,22 +368,45 @@ def run_preprocessing(cfg: WorkflowConfig,
      "data_duration", "resample_fs", the calibration values behind
      "end_to_end_db", the navigation file, "nav_depth_limit" or "min_duration_s".
      """
+    # Creation of the audiodataset
     ads_preprocessed = build_audio_dataset(cfg)
 
     print(f"{len(ads_preprocessed.data)} data de {cfg.data_duration} ; fs = {ads_preprocessed.sample_rate} Hz")
+
+    # computation of navigation episodes
+    preprocessed_folder = get_preprocessed_folder(cfg)
+    metadata_path = preprocessed_folder / "metadata.json"
+    episodes_path = preprocessed_folder / "nav_episodes.csv"
+
     if cfg.nav_csv is None:
         nav_episodes = None
     else:
-        nav = cfg.nav
-        nav_episodes = get_nav_episodes(
-            nav,
-            depth_lim=cfg.nav_depth_limit,
-            min_duration_s=cfg.min_duration_s,
-            with_spd_criteria=True,
-        )
-    if write_json:
-        print(f"Writing JSON in folder : {get_output_folder_name(cfg, "audio_json")}")
-        ads_preprocessed.write_json(folder=get_output_folder_name(cfg, "audio_json"))
+        if (
+                episodes_path.exists()
+                and is_nav_episodes_cache_valid(metadata_path, cfg)
+        ):
+            print("Loading cached navigation episodes...")
+            nav_episodes = load_nav_episodes(episodes_path)
+
+        else:
+            print("Computing navigation episodes...")
+            nav_episodes = get_nav_episodes(
+                cfg.nav,
+                depth_lim=cfg.nav_depth_limit,
+                min_duration_s=cfg.min_duration_s,
+                with_spd_criteria=True,
+            )
+            save_nav_episodes(nav_episodes, episodes_path)
+
+    # Update preprocessing metadata
+    metadata = build_preprocessing_metadata(cfg)
+    metadata["navigation_episodes"] = build_nav_episodes_metadata(cfg)
+    write_metadata(metadata, metadata_path)
+
+    #### write ads osekit json
+    # if not audiodataset.json.exists():
+    #     print(f"Writing audiodataset JSON in folder : {get_output_folder_name(cfg, "audio_json")}")
+    #     ads_preprocessed.write_json(folder=get_output_folder_name(cfg, "audio_json"))
     return ads_preprocessed, nav_episodes
 
 
