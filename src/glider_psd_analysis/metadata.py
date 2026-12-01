@@ -51,12 +51,6 @@ def build_preprocessing_metadata(cfg: WorkflowConfig) -> dict:
                 "adc_voltage_v": cfg.adc_voltage,
             },
         },
-        "navigation_episodes": {
-            "algorithm_version": NAV_EPISODES_ALGORITHM_VERSION,
-            "depth_limit_m": cfg.nav_depth_limit,
-            "min_duration_s": cfg.min_duration_s,
-            "speed_parameters": ["stw", "pitch", "vz", "ballast"],
-        },
     }
 
 def build_nav_episodes_metadata(cfg: WorkflowConfig) -> dict:
