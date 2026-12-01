@@ -285,7 +285,7 @@ csv_path = Path(r"../../audio/info_campaigns.csv")
 
 PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
 CFG_OUT_DIR = PROJECT_DIR / "audio"
-RESULTS_DIR = CFG_OUT_DIR / "data" / FIXED_CRITERIA / year
+RESULTS_DIR = CFG_OUT_DIR / "data" / "speed_data"/ FIXED_CRITERIA / year
 
 info_cpg = read_campaign_info(csv_path, year)
 depth_lim = 100.
