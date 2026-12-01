@@ -6,12 +6,12 @@ import pypam
 import xarray as xr
 from scipy.signal import find_peaks
 from glider_psd_analysis.naming import run_tag
-from TEST.TEST_get_pitch_vz import cfg_vz_resampled, cfg_pitch_resampled, cfg_ballast_resampled
+from TEST.TEST_get_pitch_vz import cfg_stw, cfg_vz_resampled, cfg_pitch_resampled, cfg_ballast_resampled
 mpl.use("TkAgg")
 #%%
 ###################### analyse des résultats par vitesse ############################
-cfg = cfg_ballast_resampled ##### Choisir cfg_**speed_criteria**_resampled selon le besoin
-fs = 2000 # Hz
+cfg = cfg_stw ##### Choisir cfg_**speed_criteria**_resampled selon le besoin
+fs = 96000 # Hz
 win = 5 # s
 ovlp = 0.5
 
@@ -78,7 +78,7 @@ for p in range(len(folder)):
         frequency_coord="frequency_bins",
         c=colors[-(p+1)],
     )
-    ax_sol.set_title(f"PSD with ballast")
+    ax_sol.set_title(f"PSD with speeds")
     ax_sol.set_xlim(2.5, 1000)
     ax_sol.set_ylim(60, 140)
     ax = ax_sol
@@ -108,7 +108,6 @@ ax_sol.legend(
     labels=[f"{s}" for s in speed],
 )
 plt.show()
-fin=1
     #%%
 ###################### analyse des résultats par phase ############################
 ### plots ###

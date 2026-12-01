@@ -4,11 +4,13 @@ from src.glider_psd_analysis.pipelines import run_preprocessing, run_pypam_psd_a
 from src.glider_psd_analysis.campaign import read_campaign_info
 
 ### Paramètre de config communs ###
-year = '2026'
-csv_path = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\info_campaigns.csv")
+year = '2025'
+csv_path = Path(r"../../../audio/info_campaigns.csv")
+# csv_path = Path(r"./audio/info_campaigns.csv")
 
 PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
-info_cpg = read_campaign_info(csv_path, year)
+info_cpg = gnw.read_campaign_info(csv_path, year)
+# spd_intervals = dict(vz=[10,20])
 
 ### Paramètre de calibration ###
 sensitivity_db = -200.2        # hydrophone seul
@@ -41,7 +43,7 @@ common_test = dict(
     # --- Infos campagne ---
     begin=info_cpg["begin_cpg"],
     end=info_cpg["end_cpg"],
-    campaign_year=year,
+    campain_year=year,
     # --- Calibration ---
     sensitivity_db=sensitivity_db,  # hydrophone seul
     preamp_gain=preamp_gain,
@@ -71,6 +73,7 @@ common_test = dict(
 PITCHES = [[ptch0, ptch0 + 2] for ptch0 in range(14, 24, 2)]
 VZ = [[vz0, vz0 + 3] for vz0 in range(5, 23, 3)]
 BALLAST = [[blst0, blst0 + 100] for blst0 in range(70,570,100)]
+STW = [[stw0, stw0 + 5] for stw0 in range(15,65,5)]
 
 # cfg_tests = [
 #     WorkflowConfig(
@@ -81,23 +84,14 @@ BALLAST = [[blst0, blst0 + 100] for blst0 in range(70,570,100)]
 #     )
 #     for pitch in PITCHES
 # ]
-cfg_pitch_resampled = [
+cfg_stw = [
     WorkflowConfig(
     **common_test,
-    speed_criteria=dict(pitch=pitch),
+    speed_criteria=dict(stw=stw),
     granularity="audiodata",
-    resample_fs=fs_rspl,
+    resample_fs=None,
     )
-    for pitch in PITCHES
-]
-cfg_vz_resampled = [
-    WorkflowConfig(
-    **common_test,
-    speed_criteria=dict(vz=vz),
-    granularity="audiodata",
-    resample_fs=fs_rspl,
-    )
-    for vz in VZ
+    for stw in STW
 ]
 
 cfg_ballast_resampled = [
@@ -108,6 +102,24 @@ cfg_ballast_resampled = [
     resample_fs=fs_rspl,
     )
     for ballast in BALLAST
+]
+cfg_vz_resampled = [
+    WorkflowConfig(
+    **common_test,
+    speed_criteria=dict(vz=vz),
+    granularity="audiodata",
+    resample_fs=fs_rspl,
+    )
+    for vz in VZ
+]
+cfg_pitch_resampled = [
+    WorkflowConfig(
+    **common_test,
+    speed_criteria=dict(pitch=pitch),
+    granularity="audiodata",
+    resample_fs=fs_rspl,
+    )
+    for pitch in PITCHES
 ]
 if __name__ == "__main__":
     ads_preprocessed_, nav_epi = run_preprocessing(
