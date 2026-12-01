@@ -6,7 +6,7 @@ import pypam
 import xarray as xr
 from scipy.signal import find_peaks
 from glider_psd_analysis.naming import run_tag
-from TEST.TEST_get_pitch_vz import cfg_vz_resampled, cfg_pitch_resampled, cfg_ballast_resampled
+from CONFIG.TEST_get_pitch_vz import cfg_vz_resampled, cfg_pitch_resampled, cfg_ballast_resampled
 mpl.use("TkAgg")
 #%%
 ###################### analyse des résultats par vitesse ############################
