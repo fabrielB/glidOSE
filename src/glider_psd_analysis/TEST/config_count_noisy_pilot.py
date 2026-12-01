@@ -7,11 +7,10 @@ from pathlib import Path
 
 from glider_psd_analysis.navigation import count_noise_state, load_noise_history
 from src.glider_psd_analysis.config import WorkflowConfig
-from src.glider_psd_analysis.pipelines import run_preprocessing, run_pypam_psd_analysis, run_osekit_pipeline
 from src.glider_psd_analysis.campaign import read_campaign_info
 
 ### Paramètre de config communs ###
-year = '2024'
+year = '2026'
 csv_path = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\info_campaigns.csv")
 
 PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")

@@ -518,7 +518,7 @@ def count_noise_state(
     # Compute the duration of each noise interval
     noise_df["duration_s"] = (
         noise_df[end_col] - noise_df[start_col]
-    ).dt.total_seconds()
+    )
 
     # Count noise intervals and sum their duration by both states
     noise_counts = (
@@ -528,9 +528,69 @@ def count_noise_state(
         )
         .agg(
             noise_count=("duration_s", "size"),
-            total_duration_s=("duration_s", "sum"),
+            total_noise_duration=("duration_s", "sum"),
         )
         .reset_index()
     )
+    # calcul du ratio total_noise_duration/total_duration
+    noise_counts["total_state_duration"] = noise_counts.apply(
+        lambda row:compute_state_duration(nav, row["Pilot_state"], row["NavState"]),
+        axis=1,
+    )
+    def safe_ratio(noise_duration, state_duration):
+        """Return total_noise_duration / total_state_duration in %, or NaN if the state duration
+        is 0."""
+        if pd.isna(state_duration) or state_duration == pd.Timedelta(0):
+            return np.nan
+        return round(noise_duration / state_duration * 100, 2)
+
+    noise_counts["total_ratio"] = noise_counts.apply(
+        lambda row: safe_ratio(
+            row["total_noise_duration"],
+            compute_state_duration(nav, row["Pilot_state"], row["NavState"]),
+        ),
+        axis=1,
+    )
+
 
     return noise_counts
+
+def compute_state_duration(
+    nav: pd.DataFrame,
+    pilot_state: str,
+    nav_state: str,
+) -> pd.Timedelta:
+    """Compute the total duration spent in a given (pilot state + nav state) for a given
+    campaign.
+
+    Parameters
+    ----------
+    nav : pd.DataFrame
+        Campaign's navigation data containing at least
+        Timestamp, Pilot_state and YO columns.
+    pilot_state : str
+        Pilot state to select.
+    nav_state : str
+        Nav state to select.
+
+    Returns
+    -------
+    pd.Timedelta
+        Cumulative duration spent in the selected pilot state.
+    """
+    nav = nav.sort_values("Timestamp")
+    selected_nav = nav.loc[(nav["Pilot_state"] == pilot_state) &
+                           (nav["NavState"] == nav_state)]
+
+    if selected_nav.empty:
+        return pd.Timedelta(0)
+
+    yo_durations = (
+        selected_nav.groupby("yo")["Timestamp"]
+        .agg(["first", "last"])
+    )
+
+    total_duration = (
+        yo_durations["last"] - yo_durations["first"]
+    ).sum()
+    return total_duration
