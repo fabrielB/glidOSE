@@ -7,7 +7,7 @@ from glider_psd_analysis.config import WorkflowConfig
 
 OUTPUT_KINDS = {
     "audio": (("data", "audio"), "CleanAudio"),
-    "psd_pypam": (("Resultats_PyPAM",), "CleanAudio"),
+    "psd_pypam": (("pypam",), "CleanAudio"),
     "welch": (("processed",), "welch"),
     "spectrum": (("processed",), "spectrum"),
     "spectrogram": (("processed",), "spectrogram"),
