@@ -69,6 +69,22 @@ def build_nav_episodes_metadata(cfg: WorkflowConfig) -> dict:
         "speed_parameters": ["stw", "pitch", "vz", "ballast"],
     }
 
+def is_nav_episodes_cache_valid(
+    metadata_path: Path,
+    cfg: WorkflowConfig,
+) -> bool:
+    """Check whether cached navigation episodes match the current configuration."""
+    if not metadata_path.exists():
+        return False
+
+    with metadata_path.open("r", encoding="utf-8") as file:
+        metadata = json.load(file)
+
+    cached = metadata.get("navigation_episodes")
+    expected = build_nav_episodes_metadata(cfg)
+
+    return cached == expected
+
 def write_metadata(metadata: dict, path: Path) -> None:
     """Write metadata to a JSON file."""
     path = Path(path)
