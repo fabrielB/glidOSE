@@ -46,6 +46,9 @@ def get_output_folder_name(cfg: WorkflowConfig, kind: str) -> Path:
     name = "_".join(part for part in parts if part)
     return Path(cfg.output_dir).joinpath(*parent, name)
 
+def get_preprocessed_folder(cfg: WorkflowConfig) -> Path:
+    """Return the campaign-level preprocessed data folder."""
+    return Path(cfg.output_dir) / "data" / "preprocessed" / str(cfg.campaign_year)
 
 def run_tag(cfg: WorkflowConfig,
             folder_name: str = None,
