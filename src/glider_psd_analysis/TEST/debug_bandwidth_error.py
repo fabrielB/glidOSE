@@ -1,6 +1,4 @@
-import src.glider_psd_analysis.glider_noise_workflow as gnw
-import pandas as pd
-import numpy as np
+import glider_psd_analysis.old.glider_noise_workflow as gnw
 from pathlib import Path
 
 ### Paramètre de config communs ###

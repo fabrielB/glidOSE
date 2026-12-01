@@ -25,8 +25,7 @@
 # # --> les trois selection sont appliquées
 ########################################################################################################################
 
-import src.glider_psd_analysis.glider_noise_workflow as gnw
-import pandas as pd
+import glider_psd_analysis.old.glider_noise_workflow as gnw
 import numpy as np
 from pathlib import Path
 
