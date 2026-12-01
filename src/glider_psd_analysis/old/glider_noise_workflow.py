@@ -161,7 +161,7 @@ import pyhydrophone as pyhy
 import pypam
 import xarray as xr
 
-from src.glider_psd_analysis.nav_analysis_workflow import compute_stw, vertical_velocity
+# from src.glider_psd_analysis.nav_analysis_workflow import compute_stw, vertical_velocity
 
 INTERVAL_COLUMNS = ["Beginning timestamps", "End timestamps"]
 SPEED_KEYS = ("stw", "pitch", "vz")
@@ -1435,9 +1435,9 @@ def read_campaign_info(csv_path: Path, year: str)-> dict:
 
 # %%
 if __name__ == "__main__":
-    csv_path = Path(r"../../audio/info_campaigns.csv")
+    csv_path = Path(r"../../../audio/info_campaigns.csv")
     year = input("Année de la campagne : ")
-    PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
+    PROJECT_DIR = Path(r"/")
 
     info_cpg = read_campaign_info(csv_path, year)
     MISSION_DIR = info_cpg["mission_dir"]
