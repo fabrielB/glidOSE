@@ -122,10 +122,8 @@ def run_analysis(
     results_dir.mkdir(parents=True, exist_ok=True)
 
     # Prétraitement : une seule fois (construction des audiodata d'une minute)
-    # TODO: relire le json du prétraitement (write_json=True) une fois le stockage de nav_epi réglé :
-    #  tant que nav_epi n'est pas relu en même temps, il faut refaire le prétraitement complet.
     cfg_prep = make_config(ranges[0], directions[0], fixed_criteria)
-    ads_preprocessed, nav_epi = run_preprocessing(cfg_prep, write_json=False)
+    ads_preprocessed, nav_epi = run_preprocessing(cfg_prep)
 
     speed_data = {}
     for direction in directions:
