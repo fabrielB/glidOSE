@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-
+import pandas as pd
+import numpy as np
 from glider_psd_analysis.config import WorkflowConfig
 
 
@@ -44,12 +45,8 @@ def build_preprocessing_metadata(cfg: WorkflowConfig) -> dict:
             "raw_fs_hz": cfg.raw_fs,
             "output_fs_hz": cfg.output_fs,
             "resample_quality": cfg.resample_quality,
-            "normalization": str(cfg.normalization),
-            "calibration": {
-                "sensitivity_db": cfg.sensitivity_db,
-                "preamp_gain_db": cfg.preamp_gain,
-                "adc_voltage_v": cfg.adc_voltage,
-            },
+            "normalization": cfg.normalization.value,
+            "end_to_end_db": cfg.end_to_end_db,
         },
     }
 
@@ -80,18 +77,22 @@ def is_nav_episodes_cache_valid(
     return cached == expected
 
 def is_audio_dataset_cache_valid(
+    metadata_path: Path,
     ads_json_path: Path,
     cfg: WorkflowConfig,
 ) -> bool:
-    if not ads_json_path.exists():
+    if not ads_json_path.exists() or not metadata_path.exists():
         return False
 
     with ads_json_path.open("r", encoding="utf-8") as f:
         ads_metadata = json.load(f)
+    with metadata_path.open("r", encoding="utf-8") as f:
+        preprocess_metadata = json.load(f)
 
     data = ads_metadata.get("data", {})
+    audio_metadata = preprocess_metadata.get("audio")
 
-    if not data:
+    if not data or not audio_metadata:
         return False
 
     # Expected values will be compared with the OSEkit metadata.
@@ -105,6 +106,8 @@ def is_audio_dataset_cache_valid(
     except (KeyError, ValueError, TypeError, StopIteration):
         return False
 
+    if audio_metadata["resample_quality"] != cfg.resample_quality:
+        return False
     # Step 1: Check campaign boundaries.
     if cached_begin >= cached_end:
         return False
@@ -144,6 +147,8 @@ def is_audio_dataset_cache_valid(
     # Step 5: Check valid normalization state on first data.
     if first_data["normalization"] != cfg.normalization.value:
         return False
+
+    return True
 
 def write_metadata(metadata: dict, path: Path) -> None:
     """Write metadata to a JSON file."""

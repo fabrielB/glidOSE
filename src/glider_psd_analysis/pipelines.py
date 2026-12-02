@@ -19,7 +19,7 @@ from osekit.core.audio_file import AudioFile
 from osekit.core.instrument import Instrument
 from osekit.core.spectro_dataset import SpectroDataset
 
-
+import json
 import pyhydrophone as pyhy
 import pypam
 import xarray as xr
@@ -33,6 +33,7 @@ from glider_psd_analysis.metadata import (
     build_preprocessing_metadata,
     build_nav_episodes_metadata,
     is_nav_episodes_cache_valid,
+    is_audio_dataset_cache_valid,
     write_metadata,
 )
 
@@ -368,53 +369,63 @@ def run_preprocessing(cfg: WorkflowConfig,
      """
 
     preprocessed_folder = get_preprocessed_folder(cfg)
+    preprocessed_folder.mkdir(parents=True, exist_ok=True)
+
     metadata_path = preprocessed_folder / "metadata.json"
     ads_json_path = preprocessed_folder / "ads_preprocessed.json"
     episodes_path = preprocessed_folder / "nav_episodes.csv"
+    metadata = None
 
     # Creation of the audiodataset
     if (
             ads_json_path.exists()
-            and is_audio_dataset_cache_valid(ads_json_path, cfg)
+            and is_audio_dataset_cache_valid(metadata_path, ads_json_path, cfg)
     ):
-        ads_preprocessed = BaseDataset.from_json(ads_json_path)
+        print("Creating audiodataset from json file...")
+        ads_preprocessed = AudioDataset.from_json(ads_json_path)
     else:
         ads_preprocessed = build_audio_dataset(cfg)
         print(f"Writing audiodataset JSON in folder : {preprocessed_folder}")
         ads_preprocessed.write_json(folder=preprocessed_folder)
-
+        metadata = build_preprocessing_metadata(cfg)
 
     print(f"{len(ads_preprocessed.data)} data de {cfg.data_duration} ; fs = {ads_preprocessed.sample_rate} Hz")
 
-    # computation of navigation episodes
-
+    # Computation or loading of navigation episodes.
     if cfg.nav_csv is None:
         nav_episodes = None
+
+    elif (
+            episodes_path.exists()
+            and is_nav_episodes_cache_valid(metadata_path, cfg)
+    ):
+        print("Loading cached navigation episodes...")
+        nav_episodes = load_nav_episodes(episodes_path)
+
     else:
-        if (
-                episodes_path.exists()
-                and is_nav_episodes_cache_valid(metadata_path, cfg)
-        ):
-            print("Loading cached navigation episodes...")
-            nav_episodes = load_nav_episodes(episodes_path)
+        print("Computing navigation episodes...")
+        nav_episodes = get_nav_episodes(
+            cfg.nav,
+            depth_lim=cfg.nav_depth_limit,
+            min_duration_s=cfg.min_duration_s,
+            with_spd_criteria=True,
+        )
+        save_nav_episodes(nav_episodes, episodes_path)
 
-        else:
-            print("Computing navigation episodes...")
-            nav_episodes = get_nav_episodes(
-                cfg.nav,
-                depth_lim=cfg.nav_depth_limit,
-                min_duration_s=cfg.min_duration_s,
-                with_spd_criteria=True,
-            )
-            save_nav_episodes(nav_episodes, episodes_path)
+        if metadata is None:
+            if metadata_path.exists():
+                with metadata_path.open("r", encoding="utf-8") as f:
+                    metadata = json.load(f)
+            else:
+                metadata = build_preprocessing_metadata(cfg)
 
-    # Update preprocessing metadata
-    metadata = build_preprocessing_metadata(cfg)
-    metadata["navigation_episodes"] = build_nav_episodes_metadata(cfg)
-    write_metadata(metadata, metadata_path)
+        metadata["navigation_episodes"] = build_nav_episodes_metadata(cfg)
+
+    # Update metadata only if a cache was rebuilt.
+    if metadata is not None:
+        write_metadata(metadata, metadata_path)
 
     return ads_preprocessed, nav_episodes
-
 
 
 
