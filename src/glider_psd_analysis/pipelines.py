@@ -13,6 +13,7 @@ from scipy.signal.windows import hann
 
 import osekit.config as config
 from osekit.core.audio_dataset import AudioDataset
+from osekit.core.base_dataset import BaseDataset
 from osekit.core.audio_file import AudioFile
 
 from osekit.core.instrument import Instrument
@@ -78,6 +79,7 @@ def build_audio_dataset(cfg: WorkflowConfig) -> AudioDataset:
 
     ads = AudioDataset.from_files(
         afs,
+        name="ads_preprocessed",
         begin=cfg.begin if cfg.begin is not None else min(af.begin for af in afs),
         end=cfg.end if cfg.end is not None else max(af.end for af in afs),
         data_duration=cfg.data_duration,
@@ -349,10 +351,6 @@ def run_preprocessing(cfg: WorkflowConfig,
      ----------
      cfg : WorkflowConfig
 
-     write_json : bool
-         If True, write the dataset description (JSON) in the folder given by
-         "get_output_folder_name(cfg, "audio_json")".
-
      Returns
      -------
      ads_preprocessed : AudioDataset
@@ -368,15 +366,27 @@ def run_preprocessing(cfg: WorkflowConfig,
      "data_duration", "resample_fs", the calibration values behind
      "end_to_end_db", the navigation file, "nav_depth_limit" or "min_duration_s".
      """
+
+    preprocessed_folder = get_preprocessed_folder(cfg)
+    metadata_path = preprocessed_folder / "metadata.json"
+    ads_json_path = preprocessed_folder / "ads_preprocessed.json"
+    episodes_path = preprocessed_folder / "nav_episodes.csv"
+
     # Creation of the audiodataset
-    ads_preprocessed = build_audio_dataset(cfg)
+    if (
+            ads_json_path.exists()
+            and is_audio_dataset_cache_valid(ads_json_path, cfg)
+    ):
+        ads_preprocessed = BaseDataset.from_json(ads_json_path)
+    else:
+        ads_preprocessed = build_audio_dataset(cfg)
+        print(f"Writing audiodataset JSON in folder : {preprocessed_folder}")
+        ads_preprocessed.write_json(folder=preprocessed_folder)
+
 
     print(f"{len(ads_preprocessed.data)} data de {cfg.data_duration} ; fs = {ads_preprocessed.sample_rate} Hz")
 
     # computation of navigation episodes
-    preprocessed_folder = get_preprocessed_folder(cfg)
-    metadata_path = preprocessed_folder / "metadata.json"
-    episodes_path = preprocessed_folder / "nav_episodes.csv"
 
     if cfg.nav_csv is None:
         nav_episodes = None
@@ -403,10 +413,6 @@ def run_preprocessing(cfg: WorkflowConfig,
     metadata["navigation_episodes"] = build_nav_episodes_metadata(cfg)
     write_metadata(metadata, metadata_path)
 
-    #### write ads osekit json
-    # if not audiodataset.json.exists():
-    #     print(f"Writing audiodataset JSON in folder : {get_output_folder_name(cfg, "audio_json")}")
-    #     ads_preprocessed.write_json(folder=get_output_folder_name(cfg, "audio_json"))
     return ads_preprocessed, nav_episodes
 
 

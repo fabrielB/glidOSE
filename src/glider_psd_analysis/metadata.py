@@ -79,6 +79,72 @@ def is_nav_episodes_cache_valid(
 
     return cached == expected
 
+def is_audio_dataset_cache_valid(
+    ads_json_path: Path,
+    cfg: WorkflowConfig,
+) -> bool:
+    if not ads_json_path.exists():
+        return False
+
+    with ads_json_path.open("r", encoding="utf-8") as f:
+        ads_metadata = json.load(f)
+
+    data = ads_metadata.get("data", {})
+
+    if not data:
+        return False
+
+    # Expected values will be compared with the OSEkit metadata.
+    try:
+        first_data = next(iter(data.values()))
+        last_data = next(reversed(data.values()))
+
+        cached_begin = pd.to_datetime(first_data["begin"], utc=True)
+        cached_end = pd.to_datetime(last_data["end"], utc=True)
+
+    except (KeyError, ValueError, TypeError, StopIteration):
+        return False
+
+    # Step 1: Check campaign boundaries.
+    if cached_begin >= cached_end:
+        return False
+
+    if cfg.begin is not None:
+        if cached_begin != pd.to_datetime(cfg.begin, utc=True):
+            return False
+
+    if cfg.end is not None:
+        if cached_end != pd.to_datetime(cfg.end, utc=True):
+            return False
+
+    if cfg.begin is None and cfg.end is None:
+        if str(cached_begin.year) != str(cfg.campaign_year):
+            return False
+
+    # Step 2: Check valid data_duration on first data.
+    cached_data_duration = (
+            pd.to_datetime(first_data["end"], utc=True)
+            - pd.to_datetime(first_data["begin"], utc=True)
+    )
+
+    if cached_data_duration != cfg.data_duration:
+        return False
+
+    # Step 3: Check valid resampling frequency on first data.
+    if first_data["sample_rate"] != cfg.output_fs:
+        return False
+
+    # Step 4: Check valid end_to_end_db on first data.
+    if not np.isclose(
+            first_data["instrument"]["end_to_end_db"],
+            cfg.end_to_end_db,
+    ):
+        return False
+
+    # Step 5: Check valid normalization state on first data.
+    if first_data["normalization"] != cfg.normalization.value:
+        return False
+
 def write_metadata(metadata: dict, path: Path) -> None:
     """Write metadata to a JSON file."""
     path = Path(path)
