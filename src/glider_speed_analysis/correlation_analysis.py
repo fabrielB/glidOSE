@@ -29,9 +29,11 @@ from correlation_tools import (
     read_band_tables,
 )
 from glider_psd_analysis.config import WorkflowConfig
+from glider_psd_analysis.naming import get_output_folder_name
+from glider_psd_analysis.pipelines import run_pypam_psd_analysis
 
 # ============================== CHOIX DE L'ANALYSE ==============================
-FIXED_CRITERIA = "pitch"  # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
+FIXED_CRITERIA = "stw"  # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
 FORCE_RECOMPUTE = False  # True : recalcule les fichiers de bande même s'ils existent
 SAVE_FIGURES = True
 
@@ -44,7 +46,7 @@ SCATTER_FREQS_HZ = [10, 100]  # fréquences des nuages de points (bande la plus 
 REFERENCE_HZ = 20  # repère vertical sur r(f)
 
 # Nom des variables du netcdf -> A ADAPTER
-PSD_VAR = "psd"
+PSD_VAR = "millidecade_bands"
 
 
 # ============================== ACCES AUX PSD ==============================
@@ -60,7 +62,11 @@ def load_psd(cfg: WorkflowConfig) -> xr.DataArray:
         with xr.open_dataset(nc_path) as ds:
             return ds[PSD_VAR].load()
     """
-    raise NotImplementedError("Adapter load_psd() à l'architecture de glider_psd_analysis.")
+    nc_path = get_output_folder_name(cfg, kind="psd_pypam")  # chemin du netcdf pour cette config
+    if not nc_path.exists():
+        run_pypam_psd_analysis(cfg)  # mêmes arguments que dans ta pipeline
+    with xr.open_dataset(nc_path) as ds:
+        return ds[PSD_VAR].load()
 
 
 if __name__ == "__main__":

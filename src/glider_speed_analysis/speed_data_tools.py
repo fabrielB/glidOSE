@@ -40,7 +40,7 @@ def make_ranges(start: float, stop: float, step: float) -> list[list[float]]:
     return [[start + i * step, start + (i + 1) * step] for i in range(nb)]
 
 
-# Tranches par défaut. Valeurs de stw et vz = EXEMPLES à adapter à tes données
+# Tranches par défaut.
 DEFAULT_RANGES = {
     "pitch": make_ranges(10, 28, 2),  # deg
     "stw": make_ranges(15, 66, 3),  # cm/s
@@ -51,14 +51,14 @@ DEFAULT_RANGES = {
 
 @dataclass
 class AnalysisSettings:
-    """Tout ce dont les fonctions ont besoin (remplace les variables globales du script d'origine).
+    """Tout ce dont les fonctions ont besoin.
 
     Parameters
     ----------
     year: campagne analysée.
     fixed_criteria: critère découpé en tranches ("stw", "vz", "pitch" ou "ballast").
-    common_config: arguments communs de WorkflowConfig (ancien `common_test`).
-    results_root: dossier racine des données de vitesse (ancien CFG_OUT_DIR / "data").
+    common_config: arguments communs de WorkflowConfig.
+    results_root: dossier racine des données de vitesse.
     correlation_root: dossier racine des données de corrélation (CFG_OUT_DIR / "correlation_data").
     fs_rspl: fréquence de rééchantillonnage (None = pas de rééchantillonnage).
     directions: sens analysés, au format de DIRECTIONS.
@@ -131,7 +131,7 @@ def results_csv_name(settings: AnalysisSettings, direction: str) -> str:
     )
 
 
-# ================================== CAS 2 : RELECTURE D'UNE ANALYSE FAITE ==================================
+# ================================== RELECTURE D'UNE ANALYSE FAITE ==================================
 def read_counts(settings: AnalysisSettings, direction: str) -> dict[tuple[str, str], int] | None:
     """Nombre d'audiodata par (sens, tranche) écrit par run_analysis, ou None si le fichier n'existe pas."""
     path = settings.results_dir / results_csv_name(settings, direction)
@@ -164,7 +164,7 @@ def load_analysis(settings: AnalysisSettings, directions: list[str]) -> SpeedDat
     return speed_data
 
 
-# ================================== CAS 1 : ANALYSE JAMAIS FAITE ==================================
+# ================================== ANALYSE JAMAIS FAITE ==================================
 def run_analysis(settings: AnalysisSettings, directions: list[str]) -> SpeedData:
     """Lance la sélection des audios pour chaque (sens, tranche) et sauvegarde les résultats."""
     settings.results_dir.mkdir(parents=True, exist_ok=True)

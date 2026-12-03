@@ -11,11 +11,9 @@ from glider_psd_analysis.campaign import read_campaign_info
 from speed_data_tools import AnalysisSettings
 
 YEAR = "2026"
-CSV_PATH = Path(r"../../audio/info_campaigns.csv")
-# CSV_PATH = Path(r"./audio/info_campaigns.csv")
-
 PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
 CFG_OUT_DIR = PROJECT_DIR / "audio"
+CSV_PATH = CFG_OUT_DIR / "info_campaigns.csv"
 DEPTH_LIM = 100.0
 
 ### Paramètres de calibration ###

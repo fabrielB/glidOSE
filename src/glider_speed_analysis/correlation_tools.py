@@ -8,7 +8,6 @@ Chaîne de traitement :
     3) compute_correlations     : un coefficient (r, p, n) par bande, critère et sens.
     4) plot_scatter / plot_correlation_vs_frequency : nuages de points et courbe r(f).
 
-ATTENTION : importer ce module après mpl.use(...) dans le script appelant (il importe pyplot).
 """
 from __future__ import annotations
 
@@ -35,8 +34,8 @@ from speed_data_tools import (
 Band = tuple[float, float]  # (f_min, f_max) en Hz, f_min inclus, f_max exclu
 
 # Noms des dimensions de la DataArray de PSD renvoyée par load_psd() -> A ADAPTER à ton netcdf
-TIME_DIM = "time"
-FREQ_DIM = "frequency"
+TIME_DIM = "timezone"
+FREQ_DIM = "frequency_bins"
 
 LEVEL_COLUMN = "level_db"  # dB re 1 µPa²/Hz
 MATCH_TOLERANCE = "1s"  # écart max entre le début d'une audiodata (nav) et le temps de la PSD
