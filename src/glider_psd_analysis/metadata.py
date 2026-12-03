@@ -60,6 +60,23 @@ def build_nav_episodes_metadata(cfg: WorkflowConfig) -> dict:
         "speed_parameters": ["stw", "pitch", "vz", "ballast"],
     }
 
+def build_cleanaudio_metadata(cfg: WorkflowConfig) -> dict:
+    """Build metadata describing the clean audio cache after osekit selection and noise removal pipeline."""
+    return {
+        "preprocessing_parent": ....,
+        "cleaning_criteria": {
+            "navstate": 1,
+            "pilotstate": cfg.nav_pilot_state,
+            "speed_criteria": cfg.speed_criteria,
+            "granularity": cfg.granularity,
+        },
+        "audio_subset":{
+            "first": cfg.first,
+            "last": cfg.last,
+        },
+    }
+
+
 def is_nav_episodes_cache_valid(
     metadata_path: Path,
     cfg: WorkflowConfig,
