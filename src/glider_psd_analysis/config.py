@@ -15,6 +15,7 @@ from osekit.core import audio_file_manager as afm
 from osekit.utils.audio import Normalization
 
 SPEED_UNITS = {"stw": "cm.s-1", "pitch": "deg", "vz": "cm.s-1", "ballast": "mL"}
+EXPORT_KEYS = {"audio", "processed", "pds_pypam"}
 SPEED_KEYS = ("stw", "pitch", "vz", "ballast")
 PILOT_KEYS = ("auto_all", "manual_all", "auto_ballast", "auto_pitch")
 
@@ -173,6 +174,7 @@ class WorkflowConfig:
     # --- Input and output ---
     audio_dir: Path
     output_dir: Path
+    export_folder_name: dict[str, str] = field(default_factory=dict)
     audio_extensions: tuple[str, ...] = (".wav",)
     strptime_format: str = r"%y%m%d_%H%M%S"
     timezone: str = "UTC"
@@ -349,6 +351,26 @@ class WorkflowConfig:
                     f"'begin' must be earlier than 'end'. "
                     f"Received begin={self.begin}, end={self.end}."
                 )
+        # --- Export folders' name ---
+        unknown = set(self.export_folder_name) - set(EXPORT_KEYS)
+
+        if unknown:
+            raise ValueError(
+                f"Unknown export folder key: {sorted(unknown)}. "
+                f"Allowed values are {EXPORT_KEYS}."
+            )
+        # Check that folder names are non-empty strings.
+        invalid = {
+            key: value
+            for key, value in self.export_folder_name.items()
+            if not isinstance(value, str) or not value.strip()
+        }
+
+        if invalid:
+            raise ValueError(
+                f"Export folder names must be non-empty strings. "
+                f"Invalid entries: {invalid}."
+            )
 
         # --- Speed criteria ---
         unknown = set(self.speed_criteria) - set(SPEED_KEYS)
