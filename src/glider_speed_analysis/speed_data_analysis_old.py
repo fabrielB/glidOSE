@@ -291,7 +291,7 @@ year = '2026'
 csv_path = Path(r"../../audio/info_campaigns.csv")
 # csv_path = Path(r"./audio/info_campaigns.csv")
 
-PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
+PROJECT_DIR = Path(r"/")
 CFG_OUT_DIR = PROJECT_DIR / "audio"
 RESULTS_DIR = CFG_OUT_DIR / "data" / "speed_data" / FIXED_CRITERIA / year
 
