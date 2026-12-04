@@ -319,12 +319,14 @@ def export_outputs(
         "spectrum" and "welch".
     """
     if cfg.audio_export:
+        print(f"{len(ads.data)} data exported on disc")
         ads.write(folder=get_output_folder_name(cfg, 'audio'), subtype=cfg.audio_subtype, link=False)
 
     if sds is None:
         return
 
     if cfg.spectrum and cfg.spectrogram:
+        print(f"{len(ads.data)} data exported on disc")
         spectrogram_folder = get_output_folder_name(cfg, "spectrogram")
         spectrum_folder = get_output_folder_name(cfg, "spectrum")
         # Sx calculé une seule fois pour les deux sorties
@@ -333,13 +335,16 @@ def export_outputs(
             spectrogram_folder=spectrogram_folder,
         )
     elif cfg.spectrogram:
+        print(f"{len(ads.data)} data exported on disc")
         spectrogram_folder = get_output_folder_name(cfg, "spectrogram")
         sds.save_spectrogram(folder=spectrogram_folder)
     elif cfg.spectrum:
+        print(f"{len(ads.data)} data exported on disc")
         spectrum_folder = get_output_folder_name(cfg, "spectrum")
         sds.write(folder=spectrum_folder)
 
     if cfg.welch:
+        print(f"{len(ads.data)} data exported on disc")
         welch_folder = get_output_folder_name(cfg, "welch")
         sds.write_welch(folder=welch_folder)
 
@@ -510,7 +515,6 @@ def run_osekit_pipeline(
     plot_spectro(sds=sds_work, cfg=cfg)
 
     # Export audio only if config asks for it
-    print(f"{len(ads_work.data)} data retenues pour l'export")
     export_outputs(ads_work, sds_work, cfg)
     return ads_work, df_speed_params
 
