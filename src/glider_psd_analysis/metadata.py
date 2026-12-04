@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 from glider_psd_analysis.config import WorkflowConfig
-from glider_psd_analysis.naming import get_preprocessed_folder
+from glider_psd_analysis.naming import get_preprocessed_folder, get_output_folder_name
 
 PREPROCESSING_METADATA_VERSION = 1
 NAV_EPISODES_ALGORITHM_VERSION = 1
@@ -84,6 +84,20 @@ def build_cleanaudio_metadata(
             "last": cfg.last,
         },
         "audio_counts": audio_counts,
+    }
+
+def build_psdpypam_metadata(cfg: WorkflowConfig) -> dict:
+    """Build metadata describing the psd run in pypamm (audio parent + spectral analysis parameters."""
+    return {
+        "audio_parent": str(
+            get_output_folder_name(cfg,"audio") / "metadata.json"
+        ),
+        "spectral_params": {
+            "window_duration": cfg.win_duration_s,
+            "nfft": cfg.nfft,
+            "overlap": cfg.overlap,
+            # "band": "hybrid millidecade" # todo implémenter un nouveau paramètre pour choisir le type de bande fréquentielle utilisée.
+        }
     }
 
 

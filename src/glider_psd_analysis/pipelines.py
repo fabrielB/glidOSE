@@ -33,6 +33,7 @@ from glider_psd_analysis.metadata import (
     build_preprocessing_metadata,
     build_nav_episodes_metadata,
     build_cleanaudio_metadata,
+    build_psdpypam_metadata,
     is_nav_episodes_cache_valid,
     is_audio_dataset_cache_valid,
     write_metadata,
@@ -609,3 +610,9 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
 
     # save median
     psd_hmb.to_netcdf(output_folder / f"PSD_hmd_{cfg.nfft}nfft_{cfg.overlap}overlap.nc")
+    # save metadata
+    metadata = build_psdpypam_metadata(cfg)
+    psd_pypam_folder = get_output_folder_name(cfg, "psd_pypam")
+    psd_pypam_folder.mkdir(parents=True, exist_ok=True)
+    metadata_path = psd_pypam_folder / "metadata.json"
+    write_metadata(metadata, metadata_path)
