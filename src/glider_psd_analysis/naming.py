@@ -13,29 +13,6 @@ OUTPUT_KINDS = {
     "spectrogram": (("data", "osekit_processed"), "spectrogram", "processed"),
 }
 
-# def get_output_folder_name(cfg: WorkflowConfig, kind: str) -> Path:
-#     """
-#     Returns the output path corresponding to the given "kind" parameter.
-#     """
-#     try:
-#         parent, label = OUTPUT_KINDS[kind]
-#     except KeyError:
-#         msg = f"kind must be one of {sorted(OUTPUT_KINDS)}, received {kind!r}."
-#         raise ValueError(msg) from None
-#
-#     minutes = int(cfg.data_duration.total_seconds() // 60)
-#     parts = [
-#         cfg.phase_tag,
-#         f"{minutes}min",
-#         label,
-#         f"{cfg.output_fs / 1e3:g}kHz",
-#     ]
-#
-#     parts.append(str(cfg.campaign_year))
-#
-#     name = "_".join(part for part in parts if part)
-#     return Path(cfg.output_dir).joinpath(*parent, name)
-
 def get_output_folder_name(
     cfg: WorkflowConfig,
     kind: str,
@@ -48,7 +25,9 @@ def get_output_folder_name(
     except KeyError:
         msg = f"kind must be one of {sorted(OUTPUT_KINDS)}, received {kind!r}."
         raise ValueError(msg) from None
-
+    default_name = '_'.join([default_name,cfg.speed_tag,cfg.campaign_year]) \
+        if any(value is not None for value in cfg.speed_criteria.values()) \
+        else '_'.join([default_name,cfg.campaign_year])
     name = cfg.export_folder_names.get(name_key) or default_name
 
     return Path(cfg.output_dir).joinpath(*parent, name)
