@@ -32,6 +32,7 @@ from glider_psd_analysis.cleaning import clean_dataset
 from glider_psd_analysis.metadata import (
     build_preprocessing_metadata,
     build_nav_episodes_metadata,
+    build_cleanaudio_metadata,
     is_nav_episodes_cache_valid,
     is_audio_dataset_cache_valid,
     write_metadata,
@@ -483,19 +484,31 @@ def run_osekit_pipeline(
         noisy_intervals,
         cfg.min_populated_ratio,
     )
-
-    if not ads_work.data:
-        print("Aucune donnée ne satisfait les critères de nettoyage.")
-        return ads_work, df_speed_params
-
-    print(f"{len(removed_ads)} datas de {cfg.data_duration}min retirées au total")
+    n_after_cleaning = len(ads_work.data) # length of cleaned data
+    print(f"{len(removed_ads)} data of {cfg.data_duration}min removed by selection (noise+speed criteria).")
     ads_work.data = ads_work.data[cfg.first:cfg.last]
 
-    # création et plot des spectrodata si la config le demande
+    # Creation and writing of metadata file
+    audiocounts = {
+        "input": len(ads_preprocessed.data),
+        "after_cleaning": n_after_cleaning,
+        "exported": len(ads_work.data) if cfg.audio_export else None,
+    }
+    metadata = build_cleanaudio_metadata(cfg, audiocounts)
+    clean_audio_folder = get_output_folder_name(cfg, "audio")
+    clean_audio_folder.mkdir(parents=True, exist_ok=True)
+    metadata_path = clean_audio_folder / "metadata.json"
+    write_metadata(metadata, metadata_path)
+
+    if not ads_work.data:
+        print("No data satisfies the cleaning criteria")
+        return ads_work, df_speed_params
+
+    # Creation and plot of spectrodata if asked in config
     sds_work = build_spectro_dataset(ads_work, cfg) if cfg.spectral else None
     plot_spectro(sds=sds_work, cfg=cfg)
 
-    # export des audios ssi la config le demande
+    # Export audio only if config asks for it
     print(f"{len(ads_work.data)} data retenues pour l'export")
     export_outputs(ads_work, sds_work, cfg)
     return ads_work, df_speed_params

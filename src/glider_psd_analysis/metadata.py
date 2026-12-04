@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 from glider_psd_analysis.config import WorkflowConfig
-
+from glider_psd_analysis.naming import get_preprocessed_folder
 
 PREPROCESSING_METADATA_VERSION = 1
 NAV_EPISODES_ALGORITHM_VERSION = 1
@@ -60,20 +60,30 @@ def build_nav_episodes_metadata(cfg: WorkflowConfig) -> dict:
         "speed_parameters": ["stw", "pitch", "vz", "ballast"],
     }
 
-def build_cleanaudio_metadata(cfg: WorkflowConfig) -> dict:
-    """Build metadata describing the clean audio cache after osekit selection and noise removal pipeline."""
+def build_cleanaudio_metadata(
+    cfg: WorkflowConfig,
+    audio_counts: dict,
+) -> dict:
+    """Build metadata describing the clean audio cache."""
+
     return {
-        "preprocessing_parent": ....,
+        "preprocessing_parent": str(
+            get_preprocessed_folder(cfg) / "metadata.json"
+        ),
         "cleaning_criteria": {
-            "navstate": 1,
+            "navstate": {
+                "ascent": cfg.nav_ascent,
+                "descent": cfg.nav_descent,
+            },
             "pilotstate": cfg.nav_pilot_state,
             "speed_criteria": cfg.speed_criteria,
             "granularity": cfg.granularity,
         },
-        "audio_subset":{
+        "audio_subset": {
             "first": cfg.first,
             "last": cfg.last,
         },
+        "audio_counts": audio_counts,
     }
 
 
