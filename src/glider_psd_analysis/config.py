@@ -15,7 +15,7 @@ from osekit.core import audio_file_manager as afm
 from osekit.utils.audio import Normalization
 
 SPEED_UNITS = {"stw": "cm.s-1", "pitch": "deg", "vz": "cm.s-1", "ballast": "mL"}
-EXPORT_KEYS = {"audio", "processed", "pds_pypam"}
+EXPORT_KEYS = {"audio", "processed", "psd_pypam"}
 SPEED_KEYS = ("stw", "pitch", "vz", "ballast")
 PILOT_KEYS = ("auto_all", "manual_all", "auto_ballast", "auto_pitch")
 
@@ -174,7 +174,7 @@ class WorkflowConfig:
     # --- Input and output ---
     audio_dir: Path
     output_dir: Path
-    export_folder_name: dict[str, str] = field(default_factory=dict)
+    export_folder_names: dict[str, str] = field(default_factory=dict)
     audio_extensions: tuple[str, ...] = (".wav",)
     strptime_format: str = r"%y%m%d_%H%M%S"
     timezone: str = "UTC"
@@ -352,7 +352,7 @@ class WorkflowConfig:
                     f"Received begin={self.begin}, end={self.end}."
                 )
         # --- Export folders' name ---
-        unknown = set(self.export_folder_name) - set(EXPORT_KEYS)
+        unknown = set(self.export_folder_names) - set(EXPORT_KEYS)
 
         if unknown:
             raise ValueError(
@@ -362,7 +362,7 @@ class WorkflowConfig:
         # Check that folder names are non-empty strings.
         invalid = {
             key: value
-            for key, value in self.export_folder_name.items()
+            for key, value in self.export_folder_names.items()
             if not isinstance(value, str) or not value.strip()
         }
 

@@ -69,22 +69,18 @@ common_test = dict(
 )
 
 PITCHES = [[ptch0, ptch0 + 2] for ptch0 in range(14, 24, 2)]
-VZ = [[vz0, vz0 + 3] for vz0 in range(5, 23, 3)]
-BALLAST = [[blst0, blst0 + 100] for blst0 in range(70,570,100)]
+PITCHES = [[ptch0, ptch0 + 2] for ptch0 in range(14, 18, 2)]
 
-# cfg_tests = [
-#     WorkflowConfig(
-#     **common_test,
-#     # speed_criteria=dict(pitch=pitch),
-#     granularity="audiodata",
-#     resample_fs=None,
-#     )
-#     for pitch in PITCHES
-# ]
+VZ = [[vz0, vz0 + 3] for vz0 in range(5, 23, 3)]
+BALLAST = [[blst0, blst0 + 100] for blst0 in range(70, 570, 100)]
+STW = [[stw0,stw0+3] for stw0 in range(15, 66, 3)]
+
 cfg_pitch_resampled = [
     WorkflowConfig(
     **common_test,
     speed_criteria=dict(pitch=pitch),
+    export_folder_names=dict(audio=f"audio_{pitch}",
+                             psd_pypam=f"PSD_{pitch}"),
     granularity="audiodata",
     resample_fs=fs_rspl,
     )
@@ -94,6 +90,8 @@ cfg_vz_resampled = [
     WorkflowConfig(
     **common_test,
     speed_criteria=dict(vz=vz),
+    export_folder_names=dict(audio=f"audio_{vz}",
+                             psd_pypam=f"PSD_{vz}"),
     granularity="audiodata",
     resample_fs=fs_rspl,
     )
@@ -104,28 +102,33 @@ cfg_ballast_resampled = [
     WorkflowConfig(
     **common_test,
     speed_criteria=dict(ballast=ballast),
+    export_folder_names=dict(audio=f"audio_{ballast}",
+                             psd_pypam=f"PSD_{ballast}"),
     granularity="audiodata",
     resample_fs=fs_rspl,
     )
     for ballast in BALLAST
 ]
+cfg_stw_resampled = [
+    WorkflowConfig(
+    **common_test,
+    speed_criteria=dict(stw=stw),
+    export_folder_names=dict(audio=f"audio_{stw}",
+                             psd_pypam=f"PSD_{stw}"),
+    granularity="audiodata",
+    resample_fs=fs_rspl,
+    )
+    for stw in STW
+]
+
 if __name__ == "__main__":
     ads_preprocessed_, nav_epi = run_preprocessing(
-        cfg_ballast_resampled[0],
+        cfg_pitch_resampled[0],
     )
-    results = {}
-    ad_count = []  # traque le nombre d'audio data par vitesse
-    for i,cfg_test in enumerate(cfg_ballast_resampled):
-        print(f"Selection des audio avec un ballast dans {cfg_test.speed_criteria['ballast']} cm/s.")
+
+    for i,cfg_test in enumerate(cfg_pitch_resampled):
+        print(f"Selection des audio avec un ballast dans {cfg_test.speed_criteria['pitch']} cm/s.")
         ads_work, df_speed_params = run_osekit_pipeline(cfg_test, ads_preprocessed_, nav_epi)
         if cfg_test.psd_pypam and len(ads_work.data) != 0:
             print(f"Lancement de l'analyse PyPAM sur {len(ads_work.data)} audios.")
             run_pypam_psd_analysis(cfg_test)
-            # speedy_df = df_speed_params.loc[[ad.begin for ad in ads_work.data]]
-            # speedy_df.to_csv(PROJECT_DIR / f"audio/speed_data_pitch{PITCHES[i]}.csv")
-        # if cfg_test.psd_pypam :
-        #     run_pypam_psd_analysis(cfg_test)
-
-        # results[cfg_test.get_speed_tag] = len(ads_work.data)
-    # df_results = pd.DataFrame.from_dict(results, orient="index")
-    # df_results.to_csv(PROJECT_DIR / f"audio/results{PITCHES[0]}-{PITCHES[-1]}.csv")
