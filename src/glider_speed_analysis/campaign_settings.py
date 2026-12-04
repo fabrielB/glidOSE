@@ -53,7 +53,7 @@ def make_settings(
         year=YEAR,
         fixed_criteria=fixed_criteria,
         common_config=common_config,
-        results_root=CFG_OUT_DIR / "data",
+        results_root=CFG_OUT_DIR / "data" / "speed_data",
         correlation_root=CFG_OUT_DIR / "correlation_data",
         fs_rspl=FS_RSPL,
         ranges=ranges,
