@@ -13,20 +13,31 @@ from scipy.signal.windows import hann
 
 import osekit.config as config
 from osekit.core.audio_dataset import AudioDataset
+from osekit.core.base_dataset import BaseDataset
 from osekit.core.audio_file import AudioFile
 
 from osekit.core.instrument import Instrument
 from osekit.core.spectro_dataset import SpectroDataset
 
-
+import json
 import pyhydrophone as pyhy
 import pypam
 import xarray as xr
 
 from glider_psd_analysis.config import WorkflowConfig
-from glider_psd_analysis.navigation import get_nav_noise, load_noise_history, get_pilot_noise, delay_noise_intervals, get_nav_episodes
-from glider_psd_analysis.naming import get_output_folder_name
+from glider_psd_analysis.navigation import (get_nav_noise, load_noise_history, get_pilot_noise, delay_noise_intervals,
+                                            get_nav_episodes, load_nav_episodes, save_nav_episodes)
+from glider_psd_analysis.naming import get_output_folder_name, get_preprocessed_folder
 from glider_psd_analysis.cleaning import clean_dataset
+from glider_psd_analysis.metadata import (
+    build_preprocessing_metadata,
+    build_nav_episodes_metadata,
+    build_cleanaudio_metadata,
+    build_psdpypam_metadata,
+    is_nav_episodes_cache_valid,
+    is_audio_dataset_cache_valid,
+    write_metadata,
+)
 
 INTERVAL_COLUMNS = ("Beginning timestamps", "End timestamps")
 
@@ -71,6 +82,7 @@ def build_audio_dataset(cfg: WorkflowConfig) -> AudioDataset:
 
     ads = AudioDataset.from_files(
         afs,
+        name="ads_preprocessed",
         begin=cfg.begin if cfg.begin is not None else min(af.begin for af in afs),
         end=cfg.end if cfg.end is not None else max(af.end for af in afs),
         data_duration=cfg.data_duration,
@@ -332,7 +344,6 @@ def export_outputs(
         sds.write_welch(folder=welch_folder)
 
 def run_preprocessing(cfg: WorkflowConfig,
-                      write_json: bool=False,
                       ) -> tuple[AudioDataset, pd.DataFrame]:
     """Prepare the data shared by all the runs that use the same raw material.
 
@@ -342,10 +353,6 @@ def run_preprocessing(cfg: WorkflowConfig,
      Parameters
      ----------
      cfg : WorkflowConfig
-
-     write_json : bool
-         If True, write the dataset description (JSON) in the folder given by
-         "get_output_folder_name(cfg, "audio_json")".
 
      Returns
      -------
@@ -362,24 +369,65 @@ def run_preprocessing(cfg: WorkflowConfig,
      "data_duration", "resample_fs", the calibration values behind
      "end_to_end_db", the navigation file, "nav_depth_limit" or "min_duration_s".
      """
-    ads_preprocessed = build_audio_dataset(cfg)
+
+    preprocessed_folder = get_preprocessed_folder(cfg)
+    preprocessed_folder.mkdir(parents=True, exist_ok=True)
+
+    metadata_path = preprocessed_folder / "metadata.json"
+    ads_json_path = preprocessed_folder / "ads_preprocessed.json"
+    episodes_path = preprocessed_folder / "nav_episodes.csv"
+    metadata = None
+
+    # Creation of the audiodataset
+    if (
+            ads_json_path.exists()
+            and is_audio_dataset_cache_valid(metadata_path, ads_json_path, cfg)
+    ):
+        print("Creating audiodataset from json file...")
+        ads_preprocessed = AudioDataset.from_json(ads_json_path)
+    else:
+        ads_preprocessed = build_audio_dataset(cfg)
+        print(f"Writing audiodataset JSON in folder : {preprocessed_folder}")
+        ads_preprocessed.write_json(folder=preprocessed_folder)
+        metadata = build_preprocessing_metadata(cfg)
 
     print(f"{len(ads_preprocessed.data)} data de {cfg.data_duration} ; fs = {ads_preprocessed.sample_rate} Hz")
+
+    # Computation or loading of navigation episodes.
     if cfg.nav_csv is None:
         nav_episodes = None
+
+    elif (
+            episodes_path.exists()
+            and is_nav_episodes_cache_valid(metadata_path, cfg)
+    ):
+        print("Loading cached navigation episodes...")
+        nav_episodes = load_nav_episodes(episodes_path)
+
     else:
-        nav = cfg.nav
+        print("Computing navigation episodes...")
         nav_episodes = get_nav_episodes(
-            nav,
+            cfg.nav,
             depth_lim=cfg.nav_depth_limit,
             min_duration_s=cfg.min_duration_s,
             with_spd_criteria=True,
         )
-    if write_json:
-        print(f"Writing JSON in folder : {get_output_folder_name(cfg, "audio_json")}")
-        ads_preprocessed.write_json(folder=get_output_folder_name(cfg, "audio_json"))
-    return ads_preprocessed, nav_episodes
+        save_nav_episodes(nav_episodes, episodes_path)
 
+        if metadata is None:
+            if metadata_path.exists():
+                with metadata_path.open("r", encoding="utf-8") as f:
+                    metadata = json.load(f)
+            else:
+                metadata = build_preprocessing_metadata(cfg)
+
+        metadata["navigation_episodes"] = build_nav_episodes_metadata(cfg)
+
+    # Update metadata only if a cache was rebuilt.
+    if metadata is not None:
+        write_metadata(metadata, metadata_path)
+
+    return ads_preprocessed, nav_episodes
 
 
 
@@ -437,19 +485,31 @@ def run_osekit_pipeline(
         noisy_intervals,
         cfg.min_populated_ratio,
     )
-
-    if not ads_work.data:
-        print("Aucune donnée ne satisfait les critères de nettoyage.")
-        return ads_work, df_speed_params
-
-    print(f"{len(removed_ads)} datas de {cfg.data_duration}min retirées au total")
+    n_after_cleaning = len(ads_work.data) # length of cleaned data
+    print(f"{len(removed_ads)} data of {cfg.data_duration}min removed by selection (noise+speed criteria).")
     ads_work.data = ads_work.data[cfg.first:cfg.last]
 
-    # création et plot des spectrodata si la config le demande
+    # Creation and writing of metadata file
+    audiocounts = {
+        "input": len(ads_preprocessed.data),
+        "after_cleaning": n_after_cleaning,
+        "exported": len(ads_work.data) if cfg.audio_export else None,
+    }
+    metadata = build_cleanaudio_metadata(cfg, audiocounts)
+    clean_audio_folder = get_output_folder_name(cfg, "audio")
+    clean_audio_folder.mkdir(parents=True, exist_ok=True)
+    metadata_path = clean_audio_folder / "metadata.json"
+    write_metadata(metadata, metadata_path)
+
+    if not ads_work.data:
+        print("No data satisfies the cleaning criteria")
+        return ads_work, df_speed_params
+
+    # Creation and plot of spectrodata if asked in config
     sds_work = build_spectro_dataset(ads_work, cfg) if cfg.spectral else None
     plot_spectro(sds=sds_work, cfg=cfg)
 
-    # export des audios ssi la config le demande
+    # Export audio only if config asks for it
     print(f"{len(ads_work.data)} data retenues pour l'export")
     export_outputs(ads_work, sds_work, cfg)
     return ads_work, df_speed_params
@@ -550,3 +610,9 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
 
     # save median
     psd_hmb.to_netcdf(output_folder / f"PSD_hmd_{cfg.nfft}nfft_{cfg.overlap}overlap.nc")
+    # save metadata
+    metadata = build_psdpypam_metadata(cfg)
+    psd_pypam_folder = get_output_folder_name(cfg, "psd_pypam")
+    psd_pypam_folder.mkdir(parents=True, exist_ok=True)
+    metadata_path = psd_pypam_folder / "metadata.json"
+    write_metadata(metadata, metadata_path)

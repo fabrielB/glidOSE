@@ -122,10 +122,8 @@ def run_analysis(
     results_dir.mkdir(parents=True, exist_ok=True)
 
     # Prétraitement : une seule fois (construction des audiodata d'une minute)
-    # TODO: relire le json du prétraitement (write_json=True) une fois le stockage de nav_epi réglé :
-    #  tant que nav_epi n'est pas relu en même temps, il faut refaire le prétraitement complet.
     cfg_prep = make_config(ranges[0], directions[0], fixed_criteria)
-    ads_preprocessed, nav_epi = run_preprocessing(cfg_prep, write_json=False)
+    ads_preprocessed, nav_epi = run_preprocessing(cfg_prep)
 
     speed_data = {}
     for direction in directions:
@@ -231,28 +229,20 @@ def plot_results(
         if save_figures:
             (results_dir / "fig").mkdir(parents=True, exist_ok=True)
             fig.savefig(results_dir / "fig" / f"hist_{fixed_criteria}_{label}_{year_}.png", dpi=150)
-    check = pd.DataFrame(stats_rows)
+
     pd.DataFrame(stats_rows).to_csv(results_dir / f"speed_stats_{fixed_criteria}_{year_}.csv", index=False)
     plt.show()
 
-def compute_speed_stats() -> pd.DataFrame:
-    stats_rows = []
-    for bounds in ranges:
 
-        stats_rows.append(
-            {"fixed_criteria": fixed_criteria, "range": label, "direction": direction,
-             "criteria": criteria, "n": len(v), "mean": v.mean(), "median": v.median(), "std": v.std()}
-            | {f"p{p}": np.percentile(v, p) for p in PERCENTILES}
-        )
 ### Choix du critère fixe et des tranches ###
 ALL_CRITERIAS = ["stw", "vz", "pitch", "ballast"]
-FIXED_CRITERIA = "pitch"        # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
+# FIXED_CRITERIA = "pitch"        # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
 # FIXED_CRITERIA = "stw"            # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
-# FIXED_CRITERIA = "ballast"            # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
+FIXED_CRITERIA = "ballast"            # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
 # FIXED_CRITERIA = "vz"            # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
 
 FORCE_RECOMPUTE = False           # True : relance l'analyse même si les résultats existent déjà
-SAVE_FIGURES = False              # True : enregistre aussi les figures en png dans RESULTS_DIR
+SAVE_FIGURES = True              # True : enregistre aussi les figures en png dans RESULTS_DIR
 
 
 def make_ranges(start: float, stop: float, step: float) -> list[list[float]]:
@@ -291,12 +281,11 @@ year = '2026'
 csv_path = Path(r"../../audio/info_campaigns.csv")
 # csv_path = Path(r"./audio/info_campaigns.csv")
 
-PROJECT_DIR = Path(r"/")
+PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
 CFG_OUT_DIR = PROJECT_DIR / "audio"
-RESULTS_DIR = CFG_OUT_DIR / "data" / "speed_data" / FIXED_CRITERIA / year
+RESULTS_DIR = CFG_OUT_DIR / "data" / "speed_data"/ FIXED_CRITERIA / year
 
 info_cpg = read_campaign_info(csv_path, year)
-
 depth_lim = 100.
 
 ### Paramètre de calibration ###
