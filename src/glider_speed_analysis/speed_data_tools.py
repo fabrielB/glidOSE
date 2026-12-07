@@ -105,13 +105,14 @@ def range_label(bounds: list[float]) -> str:
     return f"{bounds[0]:g}-{bounds[1]:g}"
 
 
-def make_config(settings: AnalysisSettings, bounds: list[float], direction: str) -> WorkflowConfig:
+def make_config(settings: AnalysisSettings, bounds: list[float], direction: str, audio_export: bool = False) -> WorkflowConfig:
     """Config du workflow pour une tranche du critère fixe et un sens (clé de settings.directions)."""
     return WorkflowConfig(
         **settings.common_config,
         speed_criteria={settings.fixed_criteria: bounds},
         granularity="audiodata",
         resample_fs=settings.fs_rspl,
+        audio_export=audio_export,
         **settings.directions[direction],
     )
 
@@ -168,12 +169,8 @@ def load_analysis(settings: AnalysisSettings, directions: list[str]) -> SpeedDat
 def run_analysis(settings: AnalysisSettings, directions: list[str]) -> SpeedData:
     """Lance la sélection des audios pour chaque (sens, tranche) et sauvegarde les résultats."""
     settings.results_dir.mkdir(parents=True, exist_ok=True)
-
-    # Prétraitement : une seule fois (construction des audiodata d'une minute)
-    # TODO: relire le json du prétraitement (write_json=True) une fois le stockage de nav_epi réglé :
-    #  tant que nav_epi n'est pas relu en même temps, il faut refaire le prétraitement complet.
     cfg_prep = make_config(settings, settings.ranges[0], directions[0])
-    ads_preprocessed, nav_epi = run_preprocessing(cfg_prep, write_json=False)
+    ads_preprocessed, nav_epi = run_preprocessing(cfg_prep)
 
     speed_data = {}
     for direction in directions:

@@ -20,9 +20,13 @@ DEPTH_LIM = 100.0
 SENSITIVITY_DB = -200.2  # hydrophone seul
 PREAMP_GAIN = 25.5  # dB
 ADC_VOLTAGE = 2.5  # V
+FREQ_CALIBRATION_MAX = 100 # Hz
 
+WINDOW_DURATION = 5
+OVLP = 0.5
+DC_SUBSTRACT = True
 ### Paramètre d'analyse spectrale ###
-FS_RSPL = None  # Hz
+FS_RSPL = 2000  # Hz
 
 
 def make_settings(
@@ -36,6 +40,7 @@ def make_settings(
         # --- Entrées / sorties ---
         audio_dir=info_cpg["mission_dir"] / info_cpg["audio_path"],
         output_dir=CFG_OUT_DIR,
+        calibration_file=PROJECT_DIR / "audio" / "GTI_M36_V0.csv",
         # --- Infos campagne ---
         begin=info_cpg["begin_cpg"],
         end=info_cpg["end_cpg"],
@@ -44,10 +49,16 @@ def make_settings(
         sensitivity_db=SENSITIVITY_DB,
         preamp_gain=PREAMP_GAIN,
         adc_voltage=ADC_VOLTAGE,
+        freq_calibration_max_hz=FREQ_CALIBRATION_MAX,
         # --- Exclusion du bruit ---
         nav_csv=info_cpg["mission_dir"] / info_cpg["nav_path"],
         nav_depth_limit=DEPTH_LIM,
         noise_history_csv=info_cpg["mission_dir"] / "APRES_MISSION" / "NAV" / "seaexplorer_noise_history.csv",
+        # --- Analyse spectrale ---
+        win_duration_s=WINDOW_DURATION,
+        overlap=OVLP,
+        # --- PyPAM SURVEY PARAMETERS ---
+        dc_subtract=DC_SUBSTRACT,
     )
     return AnalysisSettings(
         year=YEAR,

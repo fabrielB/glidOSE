@@ -121,7 +121,7 @@ def build_correlation_tables(
     parts: dict[Band, list[pd.DataFrame]] = {band: [] for band in todo}
 
     for (direction, label), speed_df in speed_data.items():
-        cfg = make_config(settings, bounds_by_label[label], direction)
+        cfg = make_config(settings, bounds_by_label[label], direction, audio_export=True)
         levels = band_levels(load_psd(cfg), todo).sort_index()
 
         speed = speed_df.copy()
