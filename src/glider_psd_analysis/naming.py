@@ -57,7 +57,16 @@ def get_preprocessed_folder(cfg: WorkflowConfig) -> Path:
     """Return the campaign-level preprocessed data folder."""
     return Path(cfg.output_dir) / "data" / "preprocessed" / cfg.campaign_year
 
+def get_preprocessed_cache_folder(
+    cfg: WorkflowConfig,
+    cache_id: str,
+) -> Path:
+    """Return the folder associated with a preprocessing cache."""
+    return get_preprocessed_folder(cfg) / cache_id
 
+def get_navigation_cache_folder(cfg: WorkflowConfig) -> Path:
+    """Return the campaign-level navigation cache folder."""
+    return get_preprocessed_folder(cfg) / "navigation"
 
 def run_tag(cfg: WorkflowConfig,
             folder_name: str | None = None,
