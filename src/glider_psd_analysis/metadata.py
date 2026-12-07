@@ -10,7 +10,6 @@ from glider_psd_analysis.config import WorkflowConfig
 from glider_psd_analysis.naming import get_preprocessed_folder, get_output_folder_name
 
 PREPROCESSING_METADATA_VERSION = 1
-NAV_EPISODES_ALGORITHM_VERSION = 1
 
 
 def _file_info(path: Path | None) -> dict | None:
@@ -38,7 +37,6 @@ def build_preprocessing_metadata(cfg: WorkflowConfig) -> dict:
         "campaign": {
             "year": cfg.campaign_year,
             "audio_source": str(Path(cfg.audio_dir).resolve()),
-            "navigation_source": _file_info(cfg.nav_csv),
         },
         "audio": {
             "begin": None if cfg.begin is None else cfg.begin.isoformat(),
@@ -55,7 +53,6 @@ def build_preprocessing_metadata(cfg: WorkflowConfig) -> dict:
 def build_nav_episodes_metadata(cfg: WorkflowConfig) -> dict:
     """Build metadata used to validate the navigation episodes cache."""
     return {
-        "algorithm_version": NAV_EPISODES_ALGORITHM_VERSION,
         "navigation_source": _file_info(cfg.nav_csv),
         "depth_limit_m": cfg.nav_depth_limit,
         "min_duration_s": cfg.min_duration_s,
@@ -214,16 +211,32 @@ def find_matching_cache(
     root: Path,
     metadata: dict,
 ) -> Path | None:
-    """Find a cache directory matching the requested metadata."""
+    """Find a cache directory matching the requested metadata.
+
+    Parameters
+    ----------
+    root : Path
+        Root directory containing the cache directories.
+    metadata : dict
+        Metadata describing the requested configuration.
+
+    Returns
+    -------
+    Path or None
+        Matching cache directory, or None if no valid cache is found.
+    """
     cache_id = compute_metadata_hash(metadata)
     cache_folder = root / cache_id
     metadata_path = cache_folder / "metadata.json"
 
-    if not metadata_path.exists():
+    if not metadata_path.is_file():
         return None
 
-    with metadata_path.open("r", encoding="utf-8") as file:
-        cached_metadata = json.load(file)
+    try:
+        with metadata_path.open("r", encoding="utf-8") as file:
+            cached_metadata = json.load(file)
+    except (json.JSONDecodeError, OSError):
+        return None
 
     if cached_metadata != metadata:
         return None

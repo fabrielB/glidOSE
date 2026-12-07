@@ -27,7 +27,10 @@ import xarray as xr
 from glider_psd_analysis.config import WorkflowConfig
 from glider_psd_analysis.navigation import (get_nav_noise, load_noise_history, get_pilot_noise, delay_noise_intervals,
                                             get_nav_episodes, load_nav_episodes, save_nav_episodes)
-from glider_psd_analysis.naming import get_output_folder_name, get_preprocessed_folder
+from glider_psd_analysis.naming import (get_output_folder_name,
+                                        get_preprocessed_folder,
+                                        get_preprocessed_cache_folder,
+                                        get_navigation_cache_folder)
 from glider_psd_analysis.cleaning import clean_dataset
 from glider_psd_analysis.metadata import (
     build_preprocessing_metadata,
@@ -37,6 +40,8 @@ from glider_psd_analysis.metadata import (
     is_nav_episodes_cache_valid,
     is_audio_dataset_cache_valid,
     write_metadata,
+    find_matching_cache,
+    compute_metadata_hash
 )
 
 INTERVAL_COLUMNS = ("Beginning timestamps", "End timestamps")
@@ -343,89 +348,205 @@ def export_outputs(
         welch_folder = get_output_folder_name(cfg, "welch")
         sds.write_welch(folder=welch_folder)
 
-def run_preprocessing(cfg: WorkflowConfig,
-                      ) -> tuple[AudioDataset, pd.DataFrame]:
-    """Prepare the data shared by all the runs that use the same raw material.
+# def run_preprocessing(cfg: WorkflowConfig,
+#                       ) -> tuple[AudioDataset, pd.DataFrame]:
+#     """Prepare the data shared by all the runs that use the same raw material.
+#
+#      Build the audio dataset and, if a navigation file is configured, the navigation
+#      episodes with their mean speed parameters (STW, pitch, vertical speed and ballast).
+#
+#      Parameters
+#      ----------
+#      cfg : WorkflowConfig
+#
+#      Returns
+#      -------
+#      ads_preprocessed : AudioDataset
+#          Audio dataset, not yet cleaned.
+#      nav_episodes : pd.DataFrame or None
+#          Navigation episodes with columns "Beginning timestamps",
+#          "End timestamps", "NavState", "Average STW", "Average Pitch"
+#          , "Average Vz" and "Average Ballast". None if cfg.nav_csv is None.
+#
+#      Notes
+#      -----
+#      Run it again only if one of these parameters changes: "begin", "end",
+#      "data_duration", "resample_fs", the calibration values behind
+#      "end_to_end_db", the navigation file, "nav_depth_limit" or "min_duration_s".
+#      """
+#
+#     preprocessed_folder = get_preprocessed_folder(cfg)
+#     preprocessed_folder.mkdir(parents=True, exist_ok=True)
+#
+#     metadata_path = preprocessed_folder / "metadata.json"
+#     ads_json_path = preprocessed_folder / "ads_preprocessed.json"
+#     episodes_path = preprocessed_folder / "nav_episodes.csv"
+#     metadata = None
+#
+#     # Creation of the audiodataset
+#     if (
+#             ads_json_path.exists()
+#             and is_audio_dataset_cache_valid(metadata_path, ads_json_path, cfg)
+#     ):
+#         print("Creating audiodataset from json file...")
+#         ads_preprocessed = AudioDataset.from_json(ads_json_path)
+#     else:
+#         ads_preprocessed = build_audio_dataset(cfg)
+#         print(f"Writing audiodataset JSON in folder : {preprocessed_folder}")
+#         ads_preprocessed.write_json(folder=preprocessed_folder)
+#         metadata = build_preprocessing_metadata(cfg)
+#
+#     print(f"{len(ads_preprocessed.data)} data de {cfg.data_duration} ; fs = {ads_preprocessed.sample_rate} Hz")
+#
+#     # Computation or loading of navigation episodes.
+#     if cfg.nav_csv is None:
+#         nav_episodes = None
+#
+#     elif (
+#             episodes_path.exists()
+#             and is_nav_episodes_cache_valid(metadata_path, cfg)
+#     ):
+#         print("Loading cached navigation episodes...")
+#         nav_episodes = load_nav_episodes(episodes_path)
+#
+#     else:
+#         print("Computing navigation episodes...")
+#         nav_episodes = get_nav_episodes(
+#             cfg.nav,
+#             depth_lim=cfg.nav_depth_limit,
+#             min_duration_s=cfg.min_duration_s,
+#             with_spd_criteria=True,
+#         )
+#         save_nav_episodes(nav_episodes, episodes_path)
+#
+#         if metadata is None:
+#             if metadata_path.exists():
+#                 with metadata_path.open("r", encoding="utf-8") as f:
+#                     metadata = json.load(f)
+#             else:
+#                 metadata = build_preprocessing_metadata(cfg)
+#
+#         metadata["navigation_episodes"] = build_nav_episodes_metadata(cfg)
+#
+#     # Update metadata only if a cache was rebuilt.
+#     if metadata is not None:
+#         write_metadata(metadata, metadata_path)
+#
+#     return ads_preprocessed, nav_episodes
 
-     Build the audio dataset and, if a navigation file is configured, the navigation
-     episodes with their mean speed parameters (STW, pitch, vertical speed and ballast).
+def run_preprocessing(
+    cfg: WorkflowConfig,
+) -> tuple[AudioDataset, pd.DataFrame | None]:
+    """Prepare the data shared by all runs using the same raw material.
 
-     Parameters
-     ----------
-     cfg : WorkflowConfig
+    Build or load the preprocessed audio dataset and, if a navigation
+    file is configured, build or load the navigation episodes.
 
-     Returns
-     -------
-     ads_preprocessed : AudioDataset
-         Audio dataset, not yet cleaned.
-     nav_episodes : pd.DataFrame or None
-         Navigation episodes with columns "Beginning timestamps",
-         "End timestamps", "NavState", "Average STW", "Average Pitch"
-         , "Average Vz" and "Average Ballast". None if cfg.nav_csv is None.
+    Parameters
+    ----------
+    cfg : WorkflowConfig
 
-     Notes
-     -----
-     Run it again only if one of these parameters changes: "begin", "end",
-     "data_duration", "resample_fs", the calibration values behind
-     "end_to_end_db", the navigation file, "nav_depth_limit" or "min_duration_s".
-     """
+    Returns
+    -------
+    ads_preprocessed : AudioDataset
+        Audio dataset, not yet cleaned.
+    nav_episodes : pd.DataFrame or None
+        Navigation episodes with their mean speed parameters.
+        None if cfg.nav_csv is None.
+    """
 
-    preprocessed_folder = get_preprocessed_folder(cfg)
-    preprocessed_folder.mkdir(parents=True, exist_ok=True)
+    # ------------------------------------------------------------------
+    # AudioDataset: search for an existing preprocessing cache.
+    # ------------------------------------------------------------------
+    preprocessed_root = get_preprocessed_folder(cfg)
+    preprocessed_root.mkdir(parents=True, exist_ok=True)
 
-    metadata_path = preprocessed_folder / "metadata.json"
-    ads_json_path = preprocessed_folder / "ads_preprocessed.json"
-    episodes_path = preprocessed_folder / "nav_episodes.csv"
-    metadata = None
+    metadata = build_preprocessing_metadata(cfg)
+    cache_folder = find_matching_cache(preprocessed_root, metadata)
 
-    # Creation of the audiodataset
-    if (
+    if cache_folder is not None:
+        metadata_path = cache_folder / "metadata.json"
+        ads_json_path = cache_folder / "ads_preprocessed.json"
+
+        if (
             ads_json_path.exists()
-            and is_audio_dataset_cache_valid(metadata_path, ads_json_path, cfg)
-    ):
-        print("Creating audiodataset from json file...")
-        ads_preprocessed = AudioDataset.from_json(ads_json_path)
-    else:
+            and is_audio_dataset_cache_valid(
+                metadata_path,
+                ads_json_path,
+                cfg,
+            )
+        ):
+            print("Loading cached AudioDataset...")
+            ads_preprocessed = AudioDataset.from_json(ads_json_path)
+
+        else:
+            cache_folder = None
+
+    if cache_folder is None:
+        cache_id = compute_metadata_hash(metadata)
+        cache_folder = get_preprocessed_cache_folder(cfg, cache_id)
+        cache_folder.mkdir(parents=True, exist_ok=True)
+
+        print("Building AudioDataset...")
         ads_preprocessed = build_audio_dataset(cfg)
-        print(f"Writing audiodataset JSON in folder : {preprocessed_folder}")
-        ads_preprocessed.write_json(folder=preprocessed_folder)
-        metadata = build_preprocessing_metadata(cfg)
 
-    print(f"{len(ads_preprocessed.data)} data de {cfg.data_duration} ; fs = {ads_preprocessed.sample_rate} Hz")
+        print(f"Writing AudioDataset JSON in folder: {cache_folder}")
+        ads_preprocessed.write_json(folder=cache_folder)
 
-    # Computation or loading of navigation episodes.
+        # Write metadata only when the AudioDataset cache is created.
+        write_metadata(metadata, cache_folder / "metadata.json")
+
+    print(
+        f"{len(ads_preprocessed.data)} data de {cfg.data_duration} ; "
+        f"fs = {ads_preprocessed.sample_rate} Hz"
+    )
+
+    # ------------------------------------------------------------------
+    # Navigation episodes: independent cache.
+    # ------------------------------------------------------------------
     if cfg.nav_csv is None:
         nav_episodes = None
 
-    elif (
-            episodes_path.exists()
-            and is_nav_episodes_cache_valid(metadata_path, cfg)
-    ):
-        print("Loading cached navigation episodes...")
-        nav_episodes = load_nav_episodes(episodes_path)
-
     else:
-        print("Computing navigation episodes...")
-        nav_episodes = get_nav_episodes(
-            cfg.nav,
-            depth_lim=cfg.nav_depth_limit,
-            min_duration_s=cfg.min_duration_s,
-            with_spd_criteria=True,
-        )
-        save_nav_episodes(nav_episodes, episodes_path)
+        nav_root = get_navigation_cache_folder(cfg)
+        nav_root.mkdir(parents=True, exist_ok=True)
 
-        if metadata is None:
-            if metadata_path.exists():
-                with metadata_path.open("r", encoding="utf-8") as f:
-                    metadata = json.load(f)
-            else:
-                metadata = build_preprocessing_metadata(cfg)
+        nav_metadata = build_nav_episodes_metadata(cfg)
+        nav_cache = find_matching_cache(nav_root, nav_metadata)
 
-        metadata["navigation_episodes"] = build_nav_episodes_metadata(cfg)
+        if (
+            nav_cache is not None
+            and (nav_cache / "nav_episodes.csv").exists()
+        ):
+            print("Loading cached navigation episodes...")
+            nav_episodes = load_nav_episodes(
+                nav_cache / "nav_episodes.csv"
+            )
 
-    # Update metadata only if a cache was rebuilt.
-    if metadata is not None:
-        write_metadata(metadata, metadata_path)
+        else:
+            print("Computing navigation episodes...")
+
+            nav_episodes = get_nav_episodes(
+                cfg.nav,
+                depth_lim=cfg.nav_depth_limit,
+                min_duration_s=cfg.min_duration_s,
+                with_spd_criteria=True,
+            )
+
+            cache_id = compute_metadata_hash(nav_metadata)
+            nav_cache = nav_root / cache_id
+            nav_cache.mkdir(parents=True, exist_ok=True)
+
+            save_nav_episodes(
+                nav_episodes,
+                nav_cache / "nav_episodes.csv",
+            )
+
+            # Write metadata only when the navigation cache is created.
+            write_metadata(
+                nav_metadata,
+                nav_cache / "metadata.json",
+            )
 
     return ads_preprocessed, nav_episodes
 
