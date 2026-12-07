@@ -13,7 +13,7 @@ Ce fichier ne contient que le choix de l'analyse, l'accès aux PSD et le tracé 
 """
 import matplotlib as mpl
 
-mpl.use("TkAgg")  # avant l'import de pyplot / correlation_tools
+mpl.use("TkAgg")
 import matplotlib.pyplot as plt
 import xarray as xr
 
@@ -30,7 +30,7 @@ from correlation_tools import (
 )
 from glider_psd_analysis.config import WorkflowConfig
 from glider_psd_analysis.naming import get_output_folder_name
-from glider_psd_analysis.pipelines import run_pypam_psd_analysis
+from glider_psd_analysis.pipelines import run_pypam_psd_analysis,run_preprocessing,run_osekit_pipeline
 
 # ============================== CHOIX DE L'ANALYSE ==============================
 FIXED_CRITERIA = "stw"  # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
@@ -39,6 +39,7 @@ SAVE_FIGURES = True
 
 # Bandes analysées : bins de 1 Hz centrés sur 1, 2, ... 100 Hz (bandes hybrid millidécade de 1 Hz jusqu'à 455 Hz)
 BANDS = make_bands(0.5, 100.5, 1.0)
+# todo make decidecade bands centered around 5-57 HZ like cauchy
 
 CORR_METHOD = "pearson"  # "pearson" (linéaire) ou "spearman" (rang) : à trancher après les nuages de points
 BY_SLICE = False  # True : un coefficient par tranche du critère fixe
@@ -53,18 +54,15 @@ PSD_VAR = "millidecade_bands"
 def load_psd(cfg: WorkflowConfig) -> xr.DataArray:
     """Renvoie la PSD (dB re 1 µPa²/Hz) de la config, avec les dimensions TIME_DIM et FREQ_DIM
     de correlation_tools.py (par défaut "time" et "frequency").
-
-    A ADAPTER : accède au netcdf écrit par run_pypam_pds_analysis() ou le crée s'il n'existe pas.
-    Squelette :
-        nc_path = ...  # chemin du netcdf pour cette config
-        if not nc_path.exists():
-            run_pypam_pds_analysis(...)  # mêmes arguments que dans ta pipeline
-        with xr.open_dataset(nc_path) as ds:
-            return ds[PSD_VAR].load()
     """
-    nc_path = get_output_folder_name(cfg, kind="psd_pypam")  # chemin du netcdf pour cette config
-    if not nc_path.exists():
-        run_pypam_psd_analysis(cfg)  # mêmes arguments que dans ta pipeline
+    nc_path = get_output_folder_name(cfg, kind="psd_pypam") / f"PSD_hmd_{cfg.nfft}nfft_{cfg.overlap}overlap.nc"   # chemin du netcdf pour cette config
+    audio_path = get_output_folder_name(cfg, kind="audio")
+    if not nc_path.exists() and audio_path.exists():
+        run_pypam_psd_analysis(cfg)
+    elif not audio_path.exists():
+        ads_preprocessed, nav_episodes = run_preprocessing(cfg)
+        run_osekit_pipeline(cfg, ads_preprocessed, nav_episodes)
+        run_pypam_psd_analysis(cfg)
     with xr.open_dataset(nc_path) as ds:
         return ds[PSD_VAR].load()
 
