@@ -193,6 +193,13 @@ def is_audio_dataset_cache_valid(
 
     return True
 
+def write_metadata(metadata: dict, path: Path) -> None:
+    """Write metadata to a JSON file."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    with path.open("w", encoding="utf-8") as file:
+        json.dump(metadata, file, indent=4, ensure_ascii=False)
 
 def compute_metadata_hash(metadata: dict) -> str:
     """Compute a stable hash from metadata."""
@@ -203,10 +210,23 @@ def compute_metadata_hash(metadata: dict) -> str:
     )
     return hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:8]
 
-def write_metadata(metadata: dict, path: Path) -> None:
-    """Write metadata to a JSON file."""
-    path = Path(path)
-    path.parent.mkdir(parents=True, exist_ok=True)
+def find_matching_cache(
+    root: Path,
+    metadata: dict,
+) -> Path | None:
+    """Find a cache directory matching the requested metadata."""
+    cache_id = compute_metadata_hash(metadata)
+    cache_folder = root / cache_id
+    metadata_path = cache_folder / "metadata.json"
 
-    with path.open("w", encoding="utf-8") as file:
-        json.dump(metadata, file, indent=4, ensure_ascii=False)
+    if not metadata_path.exists():
+        return None
+
+    with metadata_path.open("r", encoding="utf-8") as file:
+        cached_metadata = json.load(file)
+
+    if cached_metadata != metadata:
+        return None
+
+    return cache_folder
+
