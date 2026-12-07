@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+import hashlib
 import json
+
 from pathlib import Path
 import pandas as pd
 import numpy as np
@@ -190,6 +192,16 @@ def is_audio_dataset_cache_valid(
         return False
 
     return True
+
+
+def compute_metadata_hash(metadata: dict) -> str:
+    """Compute a stable hash from metadata."""
+    serialized = json.dumps(
+        metadata,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    return hashlib.sha256(serialized.encode("utf-8")).hexdigest()[:8]
 
 def write_metadata(metadata: dict, path: Path) -> None:
     """Write metadata to a JSON file."""
