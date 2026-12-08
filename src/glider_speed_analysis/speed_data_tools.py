@@ -81,7 +81,7 @@ class AnalysisSettings:
         if self.fixed_criteria not in ALL_CRITERIAS:
             raise ValueError(f"fixed_criteria doit être dans {ALL_CRITERIAS}, reçu '{self.fixed_criteria}'.")
         if self.ranges is None:
-            self.ranges = DEFAULT_RANGES[self.fixed_criteria]
+            self.ranges = [bounds.copy() for bounds in DEFAULT_RANGES[self.fixed_criteria]]
 
     @property
     def results_dir(self) -> Path:
