@@ -79,8 +79,6 @@ cfg_pitch_resampled = [
     WorkflowConfig(
     **common_test,
     speed_criteria=dict(pitch=pitch),
-    export_folder_names=dict(audio=f"audio_{pitch}",
-                             psd_pypam=f"PSD_{pitch}"),
     granularity="audiodata",
     resample_fs=fs_rspl,
     )
@@ -90,8 +88,6 @@ cfg_vz_resampled = [
     WorkflowConfig(
     **common_test,
     speed_criteria=dict(vz=vz),
-    export_folder_names=dict(audio=f"audio_{vz}",
-                             psd_pypam=f"PSD_{vz}"),
     granularity="audiodata",
     resample_fs=fs_rspl,
     )
@@ -102,8 +98,6 @@ cfg_ballast_resampled = [
     WorkflowConfig(
     **common_test,
     speed_criteria=dict(ballast=ballast),
-    export_folder_names=dict(audio=f"audio_{ballast}",
-                             psd_pypam=f"PSD_{ballast}"),
     granularity="audiodata",
     resample_fs=fs_rspl,
     )
@@ -113,8 +107,6 @@ cfg_stw_resampled = [
     WorkflowConfig(
     **common_test,
     speed_criteria=dict(stw=stw),
-    export_folder_names=dict(audio=f"audio_{stw}",
-                             psd_pypam=f"PSD_{stw}"),
     granularity="audiodata",
     resample_fs=fs_rspl,
     )

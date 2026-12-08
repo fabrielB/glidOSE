@@ -6,11 +6,11 @@ import pypam
 import xarray as xr
 from scipy.signal import find_peaks
 from glider_psd_analysis.naming import run_tag
-from CONFIG.TEST_get_pitch_vz import cfg_vz_resampled, cfg_pitch_resampled, cfg_ballast_resampled
+from CONFIG.TEST_get_pitch_vz import cfg_stw_resampled,cfg_vz_resampled, cfg_pitch_resampled, cfg_ballast_resampled
 mpl.use("TkAgg")
 #%%
 ###################### analyse des résultats par vitesse ############################
-cfg = cfg_ballast_resampled ##### Choisir cfg_**speed_criteria**_resampled selon le besoin
+cfg = cfg_stw_resampled ##### Choisir cfg_**speed_criteria**_resampled selon le besoin
 fs = 2000 # Hz
 win = 5 # s
 ovlp = 0.5
@@ -30,7 +30,7 @@ fig_sol, ax_sol = plt.subplots()
 ax_sol.set_xlabel("Frequency [Hz]")
 ax_sol.set_ylabel("SPL [$dB re 1uPa^2/Hz$]")
 
-for p in range(len(folder)):
+for p in range(2,len(folder)):
     print(folder[p])
     # psd_hmd = xr.open_dataset(Path(folder[p]) / f"PSD_hmd_{int(fs*win)}nfft_{ovlp}overlap.nc")
     psd_hmd = xr.open_dataset(Path(r"C:\Users\bremonga\PycharmProjects\glidOSE\audio\data\pypam\20250119T001000-20250128T201000_1min_CleanAudio_96kHz_all_21-24cm.s-1_audiodata_2025\PSD_hmd_480000nfft_0.5overlap.nc"))

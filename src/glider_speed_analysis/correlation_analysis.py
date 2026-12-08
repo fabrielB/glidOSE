@@ -33,9 +33,9 @@ from glider_psd_analysis.naming import get_output_folder_name
 from glider_psd_analysis.pipelines import run_pypam_psd_analysis,run_preprocessing,run_osekit_pipeline
 
 # ============================== CHOIX DE L'ANALYSE ==============================
-FIXED_CRITERIA = "stw"  # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
+FIXED_CRITERIA = "pitch"  # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
 FORCE_RECOMPUTE = False  # True : recalcule les fichiers de bande même s'ils existent
-SAVE_FIGURES = True
+SAVE_FIGURES = False
 
 # Bandes analysées : bins de 1 Hz centrés sur 1, 2, ... 100 Hz (bandes hybrid millidécade de 1 Hz jusqu'à 455 Hz)
 BANDS = make_bands(0.5, 100.5, 1.0)

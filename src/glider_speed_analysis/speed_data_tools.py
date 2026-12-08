@@ -42,9 +42,10 @@ def make_ranges(start: float, stop: float, step: float) -> list[list[float]]:
 
 # Tranches par défaut.
 DEFAULT_RANGES = {
-    "pitch": make_ranges(10, 28, 2),  # deg
-    "stw": make_ranges(15, 66, 3),  # cm/s
-    "vz": make_ranges(2, 35, 3),  # cm/s
+    # "pitch": make_ranges(10, 28, 2),
+    "pitch": [[10,28]], # deg
+    "stw": make_ranges(15, 66, 1),  # cm/s
+    "vz": make_ranges(2, 35, 1),  # cm/s
     "ballast": make_ranges(70, 570, 100),  # mL
 }
 
