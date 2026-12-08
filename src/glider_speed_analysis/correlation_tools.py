@@ -131,6 +131,35 @@ def build_correlation_tables(
         speed = speed_df.copy()
         speed.index = to_naive_utc(speed.index)
         speed = speed.sort_index()
+        # Diagnostic appariement temporel
+        # print(f"\n========== DIAGNOSTIC {direction} | {label} ==========")
+        #
+        # for name, idx in [("SPEED", speed.index), ("PSD", levels.index)]:
+        #     print(f"\n{name}")
+        #     print(f"  Nombre       : {len(idx)}")
+        #     print(f"  Début        : {idx.min()}")
+        #     print(f"  Fin          : {idx.max()}")
+        #     print(f"  Timezone     : {idx.tz}")
+        #     print(f"  Trié         : {idx.is_monotonic_increasing}")
+        #     print(f"  Doublons     : {idx.has_duplicates}")
+        #     print(f"  Premières dates : {idx[:5].tolist()}")
+        #
+        # if len(speed) and len(levels):
+        #     comparison = pd.merge_asof(
+        #         pd.DataFrame({"speed_time": speed.index.astype("datetime64[ns]")}),
+        #         pd.DataFrame({"psd_time": levels.index}),
+        #         left_on="speed_time",
+        #         right_on="psd_time",
+        #         direction="nearest",
+        #     )
+        #     delta = (
+        #         comparison["psd_time"] - comparison["speed_time"]
+        #     ).dt.total_seconds()
+        #
+        #     print("\nÉCARTS TEMPORELS")
+        #     print(delta.abs().describe())
+        #     print(f"  Appariements à 1 s : {(delta.abs() <= 1).sum()}/{len(delta)}")
+        #     print("  Premiers écarts :", delta.head(10).tolist())
 
 
         # Aligns timstamps index of band levels in levels dataframe with speed_df timestamps (tolerance 1s)
