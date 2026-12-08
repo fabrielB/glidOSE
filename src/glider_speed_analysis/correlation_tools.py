@@ -54,6 +54,9 @@ def make_bands(f_start: float, f_stop: float, step: float) -> list[Band]:
     nb = round((f_stop - f_start) / step)
     return [(f_start + i * step, f_start + (i + 1) * step) for i in range(nb)]
 
+def make_decidecade_bands(f_pivot: float, nb: int) -> list[Band]:
+    # return[(10**(n/10)*f_pivot, 10**(n/10)*f_pivot) for n in range(nb)]
+    return[(10**(-1/20)*(10**(n/10)*f_pivot), 10**(+1/20)*(10**(n/10)*f_pivot)) for n in range(nb)]
 
 def band_label(band: Band) -> str:
     return f"{band[0]:g}-{band[1]:g}Hz"

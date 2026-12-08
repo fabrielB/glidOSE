@@ -23,6 +23,7 @@ from correlation_tools import (
     build_correlation_tables,
     compute_correlations,
     make_bands,
+    make_decidecade_bands,
     nearest_band,
     plot_correlation_vs_frequency,
     plot_scatter,
@@ -38,16 +39,14 @@ FORCE_RECOMPUTE = False  # True : recalcule les fichiers de bande même s'ils ex
 SAVE_FIGURES = False
 
 # Bandes analysées : bins de 1 Hz centrés sur 1, 2, ... 100 Hz (bandes hybrid millidécade de 1 Hz jusqu'à 455 Hz)
-BANDS = make_bands(0.5, 100.5, 1.0)
-# todo make decidecade bands centered around 5-57 HZ like cauchy
+BANDS = make_bands(5, 100.5, 1.0)
+BANDS = make_decidecade_bands(5,12)
 
 CORR_METHOD = "pearson"  # "pearson" (linéaire) ou "spearman" (rang) : à trancher après les nuages de points
 BY_SLICE = False  # True : un coefficient par tranche du critère fixe
-SCATTER_FREQS_HZ = [10, 100]  # fréquences des nuages de points (bande la plus proche)
+SCATTER_FREQS_HZ = [5,6,8,10,12,15,18,23,29,36,45,57]  # fréquences des nuages de points (bande la plus proche)
 REFERENCE_HZ = 20  # repère vertical sur r(f)
 
-# Nom des variables du netcdf -> A ADAPTER
-PSD_VAR = "millidecade_bands"
 
 
 # ============================== ACCES AUX PSD ==============================
