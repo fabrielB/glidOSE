@@ -102,15 +102,14 @@ def build_correlation_tables(
         load_psd: Callable[[WorkflowConfig], xr.DataArray],
         directions: list[str] | None = None,
 ) -> None:
-    """Écrit un csv par bande : critères de vitesse + niveau de bruit de chaque audiodata.
-
-    Seules les bandes dont le fichier n'existe pas sont (re)calculées, sauf si settings.force_recompute.
-    Les PSD d'une (sens, tranche) sont lues une seule fois pour toutes les bandes à calculer.
+    """Writes one csv file for each frequency band: speed_criteria + noise level for each audiodata.
+    Only freq bands which files doesn't exist are recomputed, except if settings.force_recompute is True.
+    PSD of each (direction, range) combination are read once for the computation of all freq bands
 
     Parameters
     ----------
-    load_psd: fonction cfg -> DataArray (temps, fréquence) en dB re 1 µPa²/Hz.
-        C'est elle qui accède au netcdf de run_pypam_pds_analysis() ou le crée s'il n'existe pas.
+    load_psd: cfg -> PSD Dataset.
+        function in charge of loading/creating the PSD data from netcdf files created by run_pypam_psd_analysis
     """
     directions = list(settings.directions) if directions is None else directions
     todo = bands if settings.force_recompute else [b for b in bands if not band_csv_path(settings, b).exists()]
@@ -130,8 +129,10 @@ def build_correlation_tables(
         speed.index = to_naive_utc(speed.index)
         speed = speed.sort_index()
 
-        # Les audiodata sont identiques de part et d'autre (1 min) : l'appariement devrait être exact.
+
+        # Aligns timstamps index of band levels in levels dataframe with speed_df timestamps (tolerance 1s)
         aligned = levels.reindex(speed.index, method="nearest", tolerance=pd.Timedelta(MATCH_TOLERANCE))
+        # Check if begining timestamps of speed_df are the same as those of psd computation (should be the same within 1s tolerance for good correlation analysis)
         nb_matched = int(aligned.notna().any(axis=1).sum()) if not aligned.empty else 0
         print(f"[{direction}] {settings.fixed_criteria} {label} : {nb_matched}/{len(speed)} audiodata appariées.")
 

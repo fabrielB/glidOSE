@@ -142,7 +142,7 @@ def read_counts(settings: AnalysisSettings, direction: str) -> dict[tuple[str, s
 
 
 def is_analysis_done(settings: AnalysisSettings, direction: str) -> bool:
-    """True si le fichier results existe ET couvre toutes les tranches demandées."""
+    """True if results CSV file exists AND covers all required ranges of fixed criteria"""
     counts = read_counts(settings, direction)
     if counts is None:
         return False
@@ -150,7 +150,7 @@ def is_analysis_done(settings: AnalysisSettings, direction: str) -> bool:
 
 
 def load_analysis(settings: AnalysisSettings, directions: list[str]) -> SpeedData:
-    """Relit les csv de paramètres de vitesse écrits par run_analysis."""
+    """Reads the speed parameters' CSV files writen by a previous run_analysis."""
     speed_data = {}
     for direction in directions:
         counts = read_counts(settings, direction)
@@ -167,7 +167,7 @@ def load_analysis(settings: AnalysisSettings, directions: list[str]) -> SpeedDat
 
 # ================================== ANALYSE JAMAIS FAITE ==================================
 def run_analysis(settings: AnalysisSettings, directions: list[str]) -> SpeedData:
-    """Lance la sélection des audios pour chaque (sens, tranche) et sauvegarde les résultats."""
+    """Runs audios selection for each (direction, range_label) and saves the results of speed criteria analysis on disc."""
     settings.results_dir.mkdir(parents=True, exist_ok=True)
     cfg_prep = make_config(settings, settings.ranges[0], directions[0])
     ads_preprocessed, nav_epi = run_preprocessing(cfg_prep)
@@ -203,7 +203,7 @@ def run_analysis(settings: AnalysisSettings, directions: list[str]) -> SpeedData
 
 
 def get_speed_data(settings: AnalysisSettings, directions: list[str] | None = None) -> SpeedData:
-    """Relit les résultats des sens déjà analysés et lance l'analyse des autres."""
+    """Read trhough already analysed results and run analysis for other (not analysed) direction-range_label configurations"""
     directions = list(settings.directions) if directions is None else directions
     speed_data = {}
     to_run = []
@@ -226,10 +226,7 @@ def compute_speed_stats(
         directions: list[str],
         percentiles: list[float],
 ) -> pd.DataFrame:
-    """Moyenne, médiane, écart-type et percentiles de chaque critère tracé, par tranche et par sens.
-
-    (Extrait de l'ancien plot_results : le calcul est désormais indépendant du tracé.)
-    """
+    """Mean, static deviation and percentiles of each ploted criteria for every range and direction."""
     rows = []
     for bounds in settings.ranges:
         label = range_label(bounds)
