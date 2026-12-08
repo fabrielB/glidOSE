@@ -7,9 +7,6 @@ resolution-markers = [
     "sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
-[manifest]
-constraints = [{ name = "ipython", specifier = "<=8.27.0" }]
-
 [[package]]
 name = "anyio"
 version = "4.16.0"

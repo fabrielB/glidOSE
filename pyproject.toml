@@ -31,7 +31,3 @@ dev = [
 [tool.uv.sources]
 lifewatch-pypam = { path = "../pypam", editable = true }
 
-[tool.uv]
-constraint-dependencies = [
-    "ipython<=8.27.0",
-]
