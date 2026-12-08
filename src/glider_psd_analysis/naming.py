@@ -25,9 +25,9 @@ def get_output_folder_name(
     except KeyError:
         msg = f"kind must be one of {sorted(OUTPUT_KINDS)}, received {kind!r}."
         raise ValueError(msg) from None
-    default_name = '_'.join([default_name,cfg.speed_tag,cfg.campaign_year]) \
+    default_name = '_'.join([default_name,cfg.speed_tag,cfg.navstate_tag,cfg.campaign_year]) \
         if any(value is not None for value in cfg.speed_criteria.values()) \
-        else '_'.join([default_name,cfg.campaign_year])
+        else '_'.join([default_name,cfg.navstate_tag,cfg.campaign_year])
     name = cfg.export_folder_names.get(name_key) or default_name
 
     return Path(cfg.output_dir).joinpath(*parent, name)
