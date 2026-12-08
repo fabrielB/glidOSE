@@ -34,13 +34,15 @@ from speed_data_tools import (
 Band = tuple[float, float]  # (f_min, f_max) en Hz, f_min inclus, f_max exclu
 
 # Noms des dimensions de la DataArray de PSD renvoyée par load_psd() -> A ADAPTER à ton netcdf
-TIME_DIM = "timezone"
+TIME_DIM = "datetime"
 FREQ_DIM = "frequency_bins"
 
 LEVEL_COLUMN = "level_db"  # dB re 1 µPa²/Hz
 MATCH_TOLERANCE = "1s"  # écart max entre le début d'une audiodata (nav) et le temps de la PSD
 MIN_SAMPLES = 10  # nombre minimal d'audiodata pour calculer un coefficient
 
+# Nom des variables du netcdf
+PSD_VAR = "millidecade_bands"
 
 # ================================================ BANDES ================================================
 def make_bands(f_start: float, f_stop: float, step: float) -> list[Band]:
@@ -73,14 +75,14 @@ def to_naive_utc(index: pd.Index | np.ndarray) -> pd.DatetimeIndex:
     return idx.tz_convert("UTC").tz_localize(None) if idx.tz is not None else idx
 
 
-def band_levels(psd_db: xr.DataArray, bands: list[Band]) -> pd.DataFrame:
-    """Niveau moyen de PSD (dB re 1 µPa²/Hz) dans chaque bande, pour chaque temps de la PSD.
+def band_levels(psd_data: xr.Dataset, bands: list[Band]) -> pd.DataFrame:
+    """Average PSD level (dB re 1 µPa²/Hz) in each band, for each psd time bin.
 
-    La moyenne est faite en puissance linéaire puis reconvertie en dB (et non en moyennant des dB),
-    comme recommandé par Martin et al. (2021). Chaque bin pèse autant : exact tant que les bins ont
-    la même largeur (1 Hz jusqu'à 455 Hz), approximatif au-dessus.
-    Les bandes sans aucun bin de fréquence sont ignorées.
+    La moyenne est faite en puissance linéaire puis reconvertie en dB,
+    comme recommandé par Martin et al. (2021).
     """
+    psd_db = psd_data.copy()[PSD_VAR]
+    psd_time_bins = psd_data[TIME_DIM].values
     freqs = psd_db[FREQ_DIM]
     power = 10.0 ** (psd_db / 10.0)
     columns = {}
@@ -90,7 +92,7 @@ def band_levels(psd_db: xr.DataArray, bands: list[Band]) -> pd.DataFrame:
             continue
         mean_power = power.where(in_band, drop=True).mean(FREQ_DIM)
         columns[(lo, hi)] = 10.0 * np.log10(mean_power.values)
-    return pd.DataFrame(columns, index=to_naive_utc(psd_db[TIME_DIM].values))
+    return pd.DataFrame(columns, index=to_naive_utc(psd_time_bins))
 
 
 # ================================================ CONSTRUCTION DES TABLEAUX ================================================

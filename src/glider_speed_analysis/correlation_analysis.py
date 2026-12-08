@@ -51,7 +51,7 @@ PSD_VAR = "millidecade_bands"
 
 
 # ============================== ACCES AUX PSD ==============================
-def load_psd(cfg: WorkflowConfig) -> xr.DataArray:
+def load_psd(cfg: WorkflowConfig) -> xr.Dataset:
     """Renvoie la PSD (dB re 1 µPa²/Hz) de la config, avec les dimensions TIME_DIM et FREQ_DIM
     de correlation_tools.py (par défaut "time" et "frequency").
     """
@@ -63,8 +63,7 @@ def load_psd(cfg: WorkflowConfig) -> xr.DataArray:
         ads_preprocessed, nav_episodes = run_preprocessing(cfg)
         run_osekit_pipeline(cfg, ads_preprocessed, nav_episodes)
         run_pypam_psd_analysis(cfg)
-    with xr.open_dataset(nc_path) as ds:
-        return ds[PSD_VAR].load()
+    return xr.load_dataset(nc_path)
 
 
 if __name__ == "__main__":
