@@ -11,7 +11,7 @@ from glider_psd_analysis.campaign import read_campaign_info
 from speed_data_tools import AnalysisSettings
 
 YEAR = "2026"
-PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
+PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE")  # todo rendre ce path absolu
 CFG_OUT_DIR = PROJECT_DIR / "audio"
 CSV_PATH = CFG_OUT_DIR / "info_campaigns.csv"
 DEPTH_LIM = 100.0
@@ -65,7 +65,7 @@ def make_settings(
         fixed_criteria=fixed_criteria,
         common_config=common_config,
         results_root=CFG_OUT_DIR / "data" / "speed_data",
-        correlation_root=CFG_OUT_DIR / "correlation_data",
+        correlation_root=CFG_OUT_DIR / "data" / "correlation_data",
         fs_rspl=FS_RSPL,
         ranges=ranges,
         force_recompute=force_recompute,

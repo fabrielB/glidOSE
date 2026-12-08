@@ -424,7 +424,7 @@ wheels = [
 ]
 
 [[package]]
-name = "glider-psd-analysis"
+name = "glidose"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [

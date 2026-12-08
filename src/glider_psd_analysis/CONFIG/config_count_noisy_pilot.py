@@ -11,9 +11,9 @@ from src.glider_psd_analysis.campaign import read_campaign_info
 
 ### Paramètre de config communs ###
 year = '2026'
-csv_path = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis\audio\info_campaigns.csv")
+csv_path = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE\audio\info_campaigns.csv")
 
-PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
+PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE")
 
 info_cpg = read_campaign_info(csv_path, year)
 
