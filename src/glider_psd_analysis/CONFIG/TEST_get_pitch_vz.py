@@ -4,13 +4,11 @@ from src.glider_psd_analysis.pipelines import run_preprocessing, run_pypam_psd_a
 from src.glider_psd_analysis.campaign import read_campaign_info
 
 ### Paramètre de config communs ###
-year = '2025'
-csv_path = Path(r"../../../audio/info_campaigns.csv")
-# csv_path = Path(r"./audio/info_campaigns.csv")
+year = '2026'
+csv_path = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE\audio\info_campaigns.csv")
 
-PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
-info_cpg = gnw.read_campaign_info(csv_path, year)
-# spd_intervals = dict(vz=[10,20])
+PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE")
+info_cpg = read_campaign_info(csv_path, year)
 
 ### Paramètre de calibration ###
 sensitivity_db = -200.2        # hydrophone seul
@@ -43,7 +41,7 @@ common_test = dict(
     # --- Infos campagne ---
     begin=info_cpg["begin_cpg"],
     end=info_cpg["end_cpg"],
-    campain_year=year,
+    campaign_year=year,
     # --- Calibration ---
     sensitivity_db=sensitivity_db,  # hydrophone seul
     preamp_gain=preamp_gain,
@@ -71,27 +69,29 @@ common_test = dict(
 )
 
 PITCHES = [[ptch0, ptch0 + 2] for ptch0 in range(14, 24, 2)]
-VZ = [[vz0, vz0 + 3] for vz0 in range(5, 23, 3)]
-BALLAST = [[blst0, blst0 + 100] for blst0 in range(70,570,100)]
-STW = [[stw0, stw0 + 5] for stw0 in range(15,65,5)]
+PITCHES = [[ptch0, ptch0 + 2] for ptch0 in range(14, 18, 2)]
 
-# cfg_tests = [
-#     WorkflowConfig(
-#     **common_test,
-#     # speed_criteria=dict(pitch=pitch),
-#     granularity="audiodata",
-#     resample_fs=None,
-#     )
-#     for pitch in PITCHES
-# ]
-cfg_stw = [
+VZ = [[vz0, vz0 + 3] for vz0 in range(5, 23, 3)]
+BALLAST = [[blst0, blst0 + 100] for blst0 in range(70, 570, 100)]
+STW = [[stw0,stw0+3] for stw0 in range(15, 66, 3)]
+
+cfg_pitch_resampled = [
     WorkflowConfig(
     **common_test,
-    speed_criteria=dict(stw=stw),
+    speed_criteria=dict(pitch=pitch),
     granularity="audiodata",
-    resample_fs=None,
+    resample_fs=fs_rspl,
     )
-    for stw in STW
+    for pitch in PITCHES
+]
+cfg_vz_resampled = [
+    WorkflowConfig(
+    **common_test,
+    speed_criteria=dict(vz=vz),
+    granularity="audiodata",
+    resample_fs=fs_rspl,
+    )
+    for vz in VZ
 ]
 
 cfg_ballast_resampled = [
@@ -103,41 +103,24 @@ cfg_ballast_resampled = [
     )
     for ballast in BALLAST
 ]
-cfg_vz_resampled = [
+cfg_stw_resampled = [
     WorkflowConfig(
     **common_test,
-    speed_criteria=dict(vz=vz),
+    speed_criteria=dict(stw=stw),
     granularity="audiodata",
     resample_fs=fs_rspl,
     )
-    for vz in VZ
+    for stw in STW
 ]
-cfg_pitch_resampled = [
-    WorkflowConfig(
-    **common_test,
-    speed_criteria=dict(pitch=pitch),
-    granularity="audiodata",
-    resample_fs=fs_rspl,
-    )
-    for pitch in PITCHES
-]
+
 if __name__ == "__main__":
     ads_preprocessed_, nav_epi = run_preprocessing(
-        cfg_ballast_resampled[0],
+        cfg_pitch_resampled[0],
     )
-    results = {}
-    ad_count = []  # traque le nombre d'audio data par vitesse
-    for i,cfg_test in enumerate(cfg_ballast_resampled):
-        print(f"Selection des audio avec un ballast dans {cfg_test.speed_criteria['ballast']} cm/s.")
+
+    for i,cfg_test in enumerate(cfg_pitch_resampled):
+        print(f"Selection des audio avec un ballast dans {cfg_test.speed_criteria['pitch']} cm/s.")
         ads_work, df_speed_params = run_osekit_pipeline(cfg_test, ads_preprocessed_, nav_epi)
         if cfg_test.psd_pypam and len(ads_work.data) != 0:
             print(f"Lancement de l'analyse PyPAM sur {len(ads_work.data)} audios.")
             run_pypam_psd_analysis(cfg_test)
-            # speedy_df = df_speed_params.loc[[ad.begin for ad in ads_work.data]]
-            # speedy_df.to_csv(PROJECT_DIR / f"audio/speed_data_pitch{PITCHES[i]}.csv")
-        # if cfg_test.psd_pypam :
-        #     run_pypam_psd_analysis(cfg_test)
-
-        # results[cfg_test.get_speed_tag] = len(ads_work.data)
-    # df_results = pd.DataFrame.from_dict(results, orient="index")
-    # df_results.to_csv(PROJECT_DIR / f"audio/results{PITCHES[0]}-{PITCHES[-1]}.csv")

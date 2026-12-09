@@ -5,7 +5,7 @@ from pathlib import Path
 year = '2025'
 csv_path = Path(r"../../audio/info_campaigns.csv")
 
-PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
+PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE")
 info_cpg = gnw.read_campaign_info(csv_path, year)
 spd_intervals = dict(vz=[10,20])
 

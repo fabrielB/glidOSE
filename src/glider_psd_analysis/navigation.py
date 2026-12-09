@@ -252,6 +252,27 @@ def get_nav_episodes(
         nav_episodes = get_episode_spd_criteria(nav, nav_episodes)
     return nav_episodes
 
+
+def save_nav_episodes(
+    episodes: pd.DataFrame,
+    path: Path,
+) -> None:
+    """Save navigation episodes to a CSV file."""
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+
+    episodes.to_csv(path, index=False, date_format="%Y-%m-%dT%H:%M:%S.%f%z")
+
+
+def load_nav_episodes(path: Path) -> pd.DataFrame:
+    """Load navigation episodes from a CSV file."""
+    episodes = pd.read_csv(path)
+
+    for column in INTERVAL_COLUMNS:
+        episodes[column] = pd.to_datetime(episodes[column], utc=True)
+
+    return episodes
+
 def get_episode_spd_criteria(nav, nav_ep):
     """Compute mean speed-related parameters for each navigation episode.
 
