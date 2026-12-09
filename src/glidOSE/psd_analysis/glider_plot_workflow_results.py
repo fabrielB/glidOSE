@@ -34,7 +34,8 @@ ax_sol.set_ylabel("SPL [$dB re 1uPa^2/Hz$]")
 for p in range(2,len(folder)):
     print(folder[p])
     # psd_hmd = xr.open_dataset(Path(folder[p]) / f"PSD_hmd_{int(fs*win)}nfft_{ovlp}overlap.nc")
-    psd_hmd = xr.open_dataset(Path(r"C:\Users\bremonga\PycharmProjects\glidOSE\audio\data\pypam\20250119T001000-20250128T201000_1min_CleanAudio_96kHz_all_21-24cm.s-1_audiodata_2025\PSD_hmd_480000nfft_0.5overlap.nc"))
+    psd_hmd = xr.open_dataset(Path(
+        r"/exports\data\pypam\20250119T001000-20250128T201000_1min_CleanAudio_96kHz_all_21-24cm.s-1_audiodata_2025\PSD_hmd_480000nfft_0.5overlap.nc"))
     pypam.plots.plot_spectrum_median(
         psd_hmd,
         ax=axs[p],

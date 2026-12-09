@@ -13,4 +13,4 @@ logs.log
 # PyCharm stuff
 .idea/
 #export
-audio/
+exports/

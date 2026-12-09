@@ -276,7 +276,7 @@ DIRECTIONS = {
 
 ### Paramètre de config communs ###
 year = '2026'
-csv_path = Path(r"../../../audio/info_campaigns.csv")
+csv_path = Path(r"../../../exports/info_campaigns.csv")
 # csv_path = Path(r"./audio/info_campaigns.csv")
 
 PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")
