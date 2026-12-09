@@ -241,9 +241,30 @@ def plot_scatter(table: pd.DataFrame, band: Band, criteria: list[str]) -> plt.Fi
                        color=COLORS[direction], label=f"{direction} (n={len(group)})")
         ax.set_xlabel(f"{criterion} [{UNITS.get(criterion, '')}]")
         ax.set_ylabel("niveau [dB re 1 µPa²/Hz]")
+        ax.set_xscale("log");
         ax.legend()
     return fig
 
+def plot_scatter_all_bands(
+    tables: dict[Band,pd.DataFrame], bands: list[Band], criteria: str) -> plt.Figure:
+    """Scatter plots of band level vs speed criteria, one ax per band, up/down overlapped"""
+    fig, axs = plt.subplots(int(np.ceil(len(bands)/3)), 3, figsize=(5 * len(criteria), 4), constrained_layout=True, squeeze=False)
+    axs = axs.flatten()
+    print(axs)
+    fig.supxlabel(f"{criteria} [{UNITS.get(criteria, '')}]")
+    fig.supylabel("niveau [dB re 1 µPa²/Hz]")
+    for i, band in enumerate(bands):
+        ax = axs[i]
+        table = tables[band]
+        if criteria not in table.columns:
+            continue
+        for direction, group in table.groupby("direction"):
+            ax.scatter(group[criteria], group[LEVEL_COLUMN], s=4, alpha=0.4,
+                       color=COLORS[direction], label=f"{direction} (n={len(group)})")
+        ax.legend()
+        ax.set_xscale("log");
+        ax.set_title(f"{band_label(band)} [{UNITS.get(band, '')}]")
+    return fig
 
 def plot_correlation_vs_frequency(
         corr_df: pd.DataFrame,

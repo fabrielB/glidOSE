@@ -27,6 +27,7 @@ from correlation_tools import (
     nearest_band,
     plot_correlation_vs_frequency,
     plot_scatter,
+    plot_scatter_all_bands,
     read_band_tables,
 )
 from glider_psd_analysis.config import WorkflowConfig
@@ -42,7 +43,7 @@ SAVE_FIGURES = False
 BANDS = make_bands(5, 100.5, 1.0)
 BANDS = make_decidecade_bands(5,12)
 
-CORR_METHOD = "pearson"  # "pearson" (linéaire) ou "spearman" (rang) : à trancher après les nuages de points
+CORR_METHOD = "spearman"  # "pearson" (linéaire) ou "spearman" (rang) : à trancher après les nuages de points
 BY_SLICE = False  # True : un coefficient par tranche du critère fixe
 SCATTER_FREQS_HZ = [5,6,8,10,12,15,18,23,29,36,45,57]  # fréquences des nuages de points (bande la plus proche)
 REFERENCE_HZ = 20  # repère vertical sur r(f)
@@ -79,11 +80,14 @@ if __name__ == "__main__":
     )
 
     # 3) Nuages de points
+    # (une figure par bande)
     scatter_figs = []
     for f_hz in SCATTER_FREQS_HZ:
         band = nearest_band(list(tables), f_hz)
         scatter_figs.append((band, plot_scatter(tables[band], band, settings.plotted_criterias)))
-
+    # One fig for the chosen criterie (default criteria is stw, one ax per band)
+    criteria = "stw"
+    plot_scatter_all_bands(tables, BANDS, criteria)
     # 4) Coefficient en fonction de la fréquence
     fig_corr = plot_correlation_vs_frequency(corr_df, settings.plotted_criterias, reference_hz=REFERENCE_HZ)
 
