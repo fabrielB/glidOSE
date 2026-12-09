@@ -13,13 +13,11 @@ from scipy.signal.windows import hann
 
 import osekit.config as config
 from osekit.core.audio_dataset import AudioDataset
-from osekit.core.base_dataset import BaseDataset
 from osekit.core.audio_file import AudioFile
 
 from osekit.core.instrument import Instrument
 from osekit.core.spectro_dataset import SpectroDataset
 
-import json
 import pyhydrophone as pyhy
 import pypam
 import xarray as xr
@@ -37,7 +35,6 @@ from glidOSE.psd_analysis.metadata import (
     build_nav_episodes_metadata,
     build_cleanaudio_metadata,
     build_psdpypam_metadata,
-    is_nav_episodes_cache_valid,
     is_audio_dataset_cache_valid,
     write_metadata,
     find_matching_cache,
