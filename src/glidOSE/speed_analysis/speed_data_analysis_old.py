@@ -17,15 +17,13 @@ from pathlib import Path
 
 import matplotlib as mpl
 
-from glider_psd_analysis.pipelines import run_osekit_pipeline
-
 mpl.use("TkAgg")  # avant l'import de pyplot
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
-from glider_psd_analysis.config import WorkflowConfig
-from glider_psd_analysis.campaign import read_campaign_info
-from glider_psd_analysis.pipelines import run_preprocessing, run_osekit_pipeline
+from glidOSE.psd_analysis.config import WorkflowConfig
+from glidOSE.psd_analysis.campaign import read_campaign_info
+from glidOSE.psd_analysis.pipelines import run_preprocessing, run_osekit_pipeline
 
 
 # (direction, range_label) -> DataFrame des paramètres de vitesse
@@ -278,7 +276,7 @@ DIRECTIONS = {
 
 ### Paramètre de config communs ###
 year = '2026'
-csv_path = Path(r"../../audio/info_campaigns.csv")
+csv_path = Path(r"../../../audio/info_campaigns.csv")
 # csv_path = Path(r"./audio/info_campaigns.csv")
 
 PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glider_psd_analysis")

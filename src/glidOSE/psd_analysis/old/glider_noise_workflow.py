@@ -1435,7 +1435,7 @@ def read_campaign_info(csv_path: Path, year: str)-> dict:
 
 # %%
 if __name__ == "__main__":
-    csv_path = Path(r"../../../audio/info_campaigns.csv")
+    csv_path = Path(r"../../../../audio/info_campaigns.csv")
     year = input("Année de la campagne : ")
     PROJECT_DIR = Path(r"/")
 

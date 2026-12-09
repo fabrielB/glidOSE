@@ -6,8 +6,8 @@ import json
 from pathlib import Path
 import pandas as pd
 import numpy as np
-from glider_psd_analysis.config import WorkflowConfig
-from glider_psd_analysis.naming import get_preprocessed_folder, get_output_folder_name
+from glidOSE.psd_analysis.config import WorkflowConfig
+from glidOSE.psd_analysis.naming import get_preprocessed_folder, get_output_folder_name
 
 PREPROCESSING_METADATA_VERSION = 1
 

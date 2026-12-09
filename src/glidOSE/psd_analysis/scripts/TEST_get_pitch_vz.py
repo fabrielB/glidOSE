@@ -1,13 +1,14 @@
-import glider_psd_analysis.old.glider_noise_workflow as gnw
 from pathlib import Path
+from glidOSE.psd_analysis.config import WorkflowConfig
+from glidOSE.psd_analysis.pipelines import run_preprocessing, run_pypam_psd_analysis, run_osekit_pipeline
+from glidOSE.psd_analysis.campaign import read_campaign_info
 
 ### Paramètre de config communs ###
-year = '2025'
-csv_path = Path(r"../../audio/info_campaigns.csv")
+year = '2026'
+csv_path = Path(r"/audio/info_campaigns.csv")
 
-PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE")
-info_cpg = gnw.read_campaign_info(csv_path, year)
-spd_intervals = dict(vz=[10,20])
+PROJECT_DIR = Path(r"/")
+info_cpg = read_campaign_info(csv_path, year)
 
 ### Paramètre de calibration ###
 sensitivity_db = -200.2        # hydrophone seul
@@ -16,7 +17,7 @@ adc_voltage = 2.5              # V
 freq_calibration_max_hz = 60   # Hz
 ### Paramètre d'analyse spectrale ###
 # fs_rspl = None                 # Hz
-fs_rspl = 2000
+fs_rspl = 2000                 # Hz
 ovlp = 0.5                       # in %
 window_duration = 5            # in s
 # psd_pypam_bool = False
@@ -28,6 +29,7 @@ welch_bool = False
 spectrum_bool = False
 ### Paramètres Pypam ###
 dc_subtract_bool = True
+# bandwidth = [3,1000]
 bandwidth = None
 
 ### Paramètres communs à toutes les configs ###
@@ -39,14 +41,13 @@ common_test = dict(
     # --- Infos campagne ---
     begin=info_cpg["begin_cpg"],
     end=info_cpg["end_cpg"],
-    campain_year=year,
+    campaign_year=year,
     # --- Calibration ---
     sensitivity_db=sensitivity_db,  # hydrophone seul
     preamp_gain=preamp_gain,
     adc_voltage=adc_voltage,
     freq_calibration_max_hz=freq_calibration_max_hz,
     # --- Analyse spectrale ---
-    resample_fs=fs_rspl,
     win_duration_s=window_duration,
     overlap=ovlp,
     welch=welch_bool,
@@ -67,21 +68,59 @@ common_test = dict(
     bandwidth = bandwidth
 )
 
-pitch = [23,24]
+PITCHES = [[ptch0, ptch0 + 2] for ptch0 in range(14, 24, 2)]
+PITCHES = [[ptch0, ptch0 + 2] for ptch0 in range(14, 18, 2)]
 
-cfg_test = gnw.WorkflowConfig(
+VZ = [[vz0, vz0 + 3] for vz0 in range(5, 23, 3)]
+BALLAST = [[blst0, blst0 + 100] for blst0 in range(70, 570, 100)]
+STW = [[stw0,stw0+3] for stw0 in range(15, 66, 3)]
+
+cfg_pitch_resampled = [
+    WorkflowConfig(
     **common_test,
     speed_criteria=dict(pitch=pitch),
-    granularity="audiodata"
+    granularity="audiodata",
+    resample_fs=fs_rspl,
     )
+    for pitch in PITCHES
+]
+cfg_vz_resampled = [
+    WorkflowConfig(
+    **common_test,
+    speed_criteria=dict(vz=vz),
+    granularity="audiodata",
+    resample_fs=fs_rspl,
+    )
+    for vz in VZ
+]
+
+cfg_ballast_resampled = [
+    WorkflowConfig(
+    **common_test,
+    speed_criteria=dict(ballast=ballast),
+    granularity="audiodata",
+    resample_fs=fs_rspl,
+    )
+    for ballast in BALLAST
+]
+cfg_stw_resampled = [
+    WorkflowConfig(
+    **common_test,
+    speed_criteria=dict(stw=stw),
+    granularity="audiodata",
+    resample_fs=fs_rspl,
+    )
+    for stw in STW
+]
 
 if __name__ == "__main__":
-    # ads_preprocessed_, nav_epi = gnw.run_preprocessing(
-    #     cfg_test,
-    # )
-    # print(f"Selection des audio avec un pitch dans {cfg_test.speed_criteria['pitch']} deg.")
-    # ads_work, df_speed_params = gnw.run_osekit_noise_removal(cfg_test, ads_preprocessed_, nav_epi)
+    ads_preprocessed_, nav_epi = run_preprocessing(
+        cfg_pitch_resampled[0],
+    )
 
-    if cfg_test.psd_pypam:
-        # print(f"Lancement de l'analyse PyPAM sur {len(ads_work.data)} audios.")
-        gnw.run_pypam_psd_analysis(cfg_test)
+    for i,cfg_test in enumerate(cfg_pitch_resampled):
+        print(f"Selection des audio avec un ballast dans {cfg_test.speed_criteria['pitch']} cm/s.")
+        ads_work, df_speed_params = run_osekit_pipeline(cfg_test, ads_preprocessed_, nav_epi)
+        if cfg_test.psd_pypam and len(ads_work.data) != 0:
+            print(f"Lancement de l'analyse PyPAM sur {len(ads_work.data)} audios.")
+            run_pypam_psd_analysis(cfg_test)

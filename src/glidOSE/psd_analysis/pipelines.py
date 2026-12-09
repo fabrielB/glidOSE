@@ -24,15 +24,15 @@ import pyhydrophone as pyhy
 import pypam
 import xarray as xr
 
-from glider_psd_analysis.config import WorkflowConfig
-from glider_psd_analysis.navigation import (get_nav_noise, load_noise_history, get_pilot_noise, delay_noise_intervals,
-                                            get_nav_episodes, load_nav_episodes, save_nav_episodes)
-from glider_psd_analysis.naming import (get_output_folder_name,
-                                        get_preprocessed_folder,
-                                        get_preprocessed_cache_folder,
-                                        get_navigation_cache_folder)
-from glider_psd_analysis.cleaning import clean_dataset
-from glider_psd_analysis.metadata import (
+from glidOSE.psd_analysis.config import WorkflowConfig
+from glidOSE.psd_analysis.navigation import (get_nav_noise, load_noise_history, get_pilot_noise, delay_noise_intervals,
+                                             get_nav_episodes, load_nav_episodes, save_nav_episodes)
+from glidOSE.psd_analysis.naming import (get_output_folder_name,
+                                         get_preprocessed_folder,
+                                         get_preprocessed_cache_folder,
+                                         get_navigation_cache_folder)
+from glidOSE.psd_analysis.cleaning import clean_dataset
+from glidOSE.psd_analysis.metadata import (
     build_preprocessing_metadata,
     build_nav_episodes_metadata,
     build_cleanaudio_metadata,

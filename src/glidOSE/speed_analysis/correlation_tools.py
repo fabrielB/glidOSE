@@ -20,7 +20,7 @@ import pandas as pd
 import xarray as xr
 from scipy import stats
 
-from glider_psd_analysis.config import WorkflowConfig
+from glidOSE.psd_analysis.config import WorkflowConfig
 from speed_data_tools import (
     ALL_CRITERIAS,
     COLORS,

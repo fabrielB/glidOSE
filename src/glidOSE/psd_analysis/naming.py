@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from glider_psd_analysis.config import WorkflowConfig
+from glidOSE.psd_analysis.config import WorkflowConfig
 
 OUTPUT_KINDS = {
     "audio": (("data", "audio"), "CleanAudio", "audio"),

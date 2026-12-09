@@ -1,6 +1,6 @@
 
 # from src.glider_psd_analysis.glider_noise_workflow import get_nav_noise,get_nav_episodes
-import glider_psd_analysis.old.glider_noise_workflow as gnw
+import glidOSE.psd_analysis.old.glider_noise_workflow as gnw
 import pandas as pd
 from pathlib import Path
 

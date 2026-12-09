@@ -4,7 +4,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from glider_psd_analysis.config import SPEED_KEYS
+from glidOSE.psd_analysis.config import SPEED_KEYS
 
 
 EPISODE_COLUMNS = {"stw": "Average STW", "pitch": "Average Pitch", "vz": "Average Vz", "ballast": "Average Ballast"}

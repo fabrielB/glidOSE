@@ -6,12 +6,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from glider_psd_analysis.campaign import read_campaign_info
+from glidOSE.psd_analysis.campaign import read_campaign_info
 
 from speed_data_tools import AnalysisSettings
 
 YEAR = "2026"
-PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE")  # todo rendre ce path absolu
+PROJECT_DIR = Path(r"/")  # todo rendre ce path absolu
 CFG_OUT_DIR = PROJECT_DIR / "audio"
 CSV_PATH = CFG_OUT_DIR / "info_campaigns.csv"
 DEPTH_LIM = 100.0

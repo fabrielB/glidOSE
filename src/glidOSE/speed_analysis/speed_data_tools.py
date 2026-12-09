@@ -17,8 +17,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from glider_psd_analysis.config import WorkflowConfig
-from glider_psd_analysis.pipelines import run_osekit_pipeline, run_preprocessing
+from glidOSE.psd_analysis.config import WorkflowConfig
+from glidOSE.psd_analysis.pipelines import run_osekit_pipeline, run_preprocessing
 
 # (direction, range_label) -> DataFrame des paramètres de vitesse
 SpeedData = dict[tuple[str, str], pd.DataFrame]

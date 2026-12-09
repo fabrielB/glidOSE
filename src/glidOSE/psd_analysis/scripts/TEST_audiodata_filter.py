@@ -25,14 +25,14 @@
 # # --> les trois selection sont appliquées
 ########################################################################################################################
 
-import glider_psd_analysis.old.glider_noise_workflow as gnw
+from glidOSE import psd_analysis as gnw
 import numpy as np
 from pathlib import Path
 
 ### Paramètre de config communs ###
 year = '2026'
-csv_path = Path(r"../../../audio/info_campaigns.csv")
-PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE")
+csv_path = Path(r"../../../../audio/info_campaigns.csv")
+PROJECT_DIR = Path(r"/")
 
 info_cpg = gnw.read_campaign_info(csv_path, year)
 

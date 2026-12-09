@@ -5,15 +5,15 @@ and navigation state.
 
 from pathlib import Path
 
-from glider_psd_analysis.navigation import count_noise_state, load_noise_history
-from src.glider_psd_analysis.config import WorkflowConfig
-from src.glider_psd_analysis.campaign import read_campaign_info
+from glidOSE.psd_analysis.navigation import count_noise_state, load_noise_history
+from glidOSE.psd_analysis.config import WorkflowConfig
+from glidOSE.psd_analysis.campaign import read_campaign_info
 
 ### Paramètre de config communs ###
 year = '2026'
-csv_path = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE\audio\info_campaigns.csv")
+csv_path = Path(r"/audio/info_campaigns.csv")
 
-PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE")
+PROJECT_DIR = Path(r"/")
 
 info_cpg = read_campaign_info(csv_path, year)
 

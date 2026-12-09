@@ -30,9 +30,9 @@ from correlation_tools import (
     plot_scatter_all_bands,
     read_band_tables,
 )
-from glider_psd_analysis.config import WorkflowConfig
-from glider_psd_analysis.naming import get_output_folder_name
-from glider_psd_analysis.pipelines import run_pypam_psd_analysis,run_preprocessing,run_osekit_pipeline
+from glidOSE.psd_analysis.config import WorkflowConfig
+from glidOSE.psd_analysis.naming import get_output_folder_name
+from glidOSE.psd_analysis.pipelines import run_pypam_psd_analysis,run_preprocessing,run_osekit_pipeline
 
 # ============================== CHOIX DE L'ANALYSE ==============================
 FIXED_CRITERIA = "pitch"  # critère découpé en tranches : "stw", "vz", "pitch" ou "ballast"
