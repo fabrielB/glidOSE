@@ -1,5 +1,5 @@
 """
-WorkflowConfiguration that allows one to count the amount of pilot noise as a function of pilot
+WorkflowConfiguration that allows one to count the amount of pilot noise for a given depth limit as a function of pilot
 and navigation state.
 """
 
@@ -19,6 +19,8 @@ info_cpg = read_campaign_info(csv_path, year)
 
 ### Paramètres d'exclusion du bruit ###
 depth_lim = 100.
+depth_lim = 0.
+
 nav_ascent = True,
 nav_descent = True,
 
@@ -62,4 +64,9 @@ if __name__ == "__main__":
     )
     noise_history = load_noise_history(cfg.noise_history_csv,cfg.begin,cfg.end)
     noise_count_df = count_noise_state(cfg.nav,noise_history)
+
+    noise_count_df_selection = noise_count_df[
+        noise_count_df["NavState"].isin(["Going up", "Going down"])
+        & noise_count_df["Pilot_state"].isin(["auto_all", "manual_all"])
+        ]
     stop=1
