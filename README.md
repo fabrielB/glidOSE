@@ -11,6 +11,15 @@ It combines two pre-existing toolkits:
 - navigation and pilot-activity metadata for selecting useful glider episodes;
 - optional analyses relating glider speed parameters to measured noise levels.
 
+## Installation
+The package can be installed with [uv](https://docs.astral.sh/uv/). Required dependency forks: This project uses maintained forks of lifewatch-pypam and pyhydrophone. They contain changes required for the analysis that have not yet been incorporated upstream. pyproject.toml pins the required commits, and uv sync installs them automatically.
+
+To download the repository, clone it from git and then create a project .venv with the following instructions:
+   ```bash
+   git clone https://github.com/fabrielB/glidOSE.git
+   cd glidOSE
+   uv sync 
+   ```
 
 ## Main inputs
 - Audio recordings (WAV): acoustic data acquired by the glider's hydrophone during a campaign.
@@ -47,17 +56,43 @@ src/glidOSE/
     
  ````
 ### Preprocessing pipeline
-
+#### run_preprocessing()
 Builds or loads the campaign audio dataset and navigation episodes. 
 When built for the first time metadata JSON files are computed so that it can be loaded directly in the future.
 
-**_add metadata construction description_**
+#### Metadata and preprocessing cache
 
+To speed up the workflow and avoid unnecessary recomputation, preprocessing results are cached on disk. Three files are used to store the results and the information required to validate each cache:
+
+- **`ads_preprocessed.json`**: OSEkit serialization of the preprocessed `AudioDataset`, allowing it to be reloaded without rebuilding it.
+- **`metadata.json` (audio preprocessing)**: records the `WorkflowConfig` parameters that affect audio preprocessing. It is used to identify and validate matching `AudioDataset` caches.
+- **`metadata.json` (navigation episodes)**: records the parameters that affect navigation episode computation, including the navigation source, depth limit and minimum episode duration. It is used to validate the navigation cache independently of the audio preprocessing settings.
+
+Each cache is stored in a dedicated directory identified by a hash of its metadata. This allows multiple configurations to coexist without overwriting previous results.
+
+The directory structure is organised by campaign year:
+
+```text
+data/
+└── preprocessed/
+    └── 2026/
+        ├── <audio_cache_hash>/
+        │   ├── ads_preprocessed.json
+        │   └── metadata.json
+        │
+        └── navigation/
+            └── <navigation_cache_hash>/
+                ├── nav_episodes.csv
+                └── metadata.json
+```
+
+Audio preprocessing and navigation episode computation are cached independently. Consequently, changing navigation settings does not invalidate the preprocessed audio cache, and changing audio preprocessing settings does not require recomputing navigation episodes.
 ### Osekit selection pipeline
+#### run_osekit_pipline()
 * excludes unwanted navigation periods (ascent/descent);
 * excludes pilot-noise intervals when configured;
-* applies optional glider speed criteria selection;
-* exports cleaned audio or OSEkit spectral products when asked.
+* applies optional glider speed criteria selection (stw, vz, pitch, ballast);
+* exports cleaned audio or OSEkit spectral products when asked in config settings.
 #### count pilot noises 
 ### Pypam psd analysis pipline 
  creates hybrid-millidecade PSDs from exported WAV files.
@@ -188,16 +223,3 @@ Speed parameters DataFrame
     Minimum and maximum bounds applied to absolute speed-related
     parameters: speed through water (STW), pitch, vertical velocity (Vz) and ballast.
 
-## Installation
-
-```bash
-git clone https://github.com/fabrielB/glidOSE.git
-cd glidOSE
-uv sync
-```
-
-Clone fabrielB/pyhydrophone fork locally and add it to the project folder with the following command
-
-```bash
-uv add --editable <path to your cloned repository of pyhydrophone>
-```
