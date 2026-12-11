@@ -10,7 +10,8 @@ requires-python = ">=3.12,<3.13"
 
 dependencies = [
     "lifewatch-pypam",
-    "osekit>=1.2.0",
+    "osekit>=1.7.1",
+    "pyhydrophone",
     "pandas>=2.3.3",
     "scikit-maad>=1.5.2",
     "seaborn>=0.13.0",
@@ -28,6 +29,7 @@ dev = [
     "ruff>=0.17.5",
 ]
 
-[tool.uv.sources]
-lifewatch-pypam = { path = "../pypam", editable = true }
 
+[tool.uv.sources]
+pyhydrophone = { git = "https://github.com/fabrielB/pyhydrophone.git", branch = "main" }
+lifewatch-pypam = { git = "https://github.com/Gautzilla/pypam.git", branch = "ease-packages-constraints" }

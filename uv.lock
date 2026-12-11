@@ -421,13 +421,14 @@ wheels = [
 ]
 
 [[package]]
-name = "glidOSE"
+name = "glidose"
 version = "0.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "lifewatch-pypam" },
     { name = "osekit" },
     { name = "pandas" },
+    { name = "pyhydrophone" },
     { name = "scikit-maad" },
     { name = "seaborn" },
 ]
@@ -439,9 +440,10 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "lifewatch-pypam", editable = "../pypam" },
-    { name = "osekit", specifier = ">=1.2.0" },
+    { name = "lifewatch-pypam", git = "https://github.com/Gautzilla/pypam.git?branch=ease-packages-constraints" },
+    { name = "osekit", specifier = ">=1.7.1" },
     { name = "pandas", specifier = ">=2.3.3" },
+    { name = "pyhydrophone", git = "https://github.com/fabrielB/pyhydrophone.git?branch=main" },
     { name = "scikit-maad", specifier = ">=1.5.2" },
     { name = "seaborn", specifier = ">=0.13.0" },
 ]
@@ -902,7 +904,7 @@ wheels = [
 [[package]]
 name = "lifewatch-pypam"
 version = "1.0.0"
-source = { editable = "../pypam" }
+source = { git = "https://github.com/Gautzilla/pypam.git?branch=ease-packages-constraints#b54bb5e0c62c451fb6ef0bfcd017878330b08ca0" }
 dependencies = [
     { name = "dask" },
     { name = "matplotlib" },
@@ -922,56 +924,6 @@ dependencies = [
     { name = "syrupy" },
     { name = "tqdm" },
     { name = "xarray" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "dask", specifier = ">=2023.0.0" },
-    { name = "matplotlib", specifier = ">=3.7.1" },
-    { name = "netcdf4", specifier = ">=1.6.4" },
-    { name = "noisereduce", specifier = ">=2.0.1" },
-    { name = "numba", specifier = ">=0.58" },
-    { name = "numpy", specifier = ">=1.26.4" },
-    { name = "openpyxl", specifier = ">=3.1.5" },
-    { name = "pandas", specifier = ">=2.0.2" },
-    { name = "pvlib", specifier = ">=0.11.0" },
-    { name = "pyhydrophone", editable = "../pyhydrophone" },
-    { name = "python-dateutil", specifier = ">=2.8.2" },
-    { name = "scikit-learn", specifier = ">=1.2.2" },
-    { name = "scikit-maad", specifier = ">=1.4.3" },
-    { name = "seaborn", specifier = ">=0.13.0" },
-    { name = "soundfile", specifier = ">=0.12.1" },
-    { name = "syrupy", specifier = ">=4.0.4" },
-    { name = "tqdm", specifier = ">=4.65.0" },
-    { name = "xarray", specifier = ">=2023.8.0" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "black", specifier = ">=23.3" },
-    { name = "isort", specifier = ">=5.12.0" },
-    { name = "mypy", specifier = ">=1.15.0" },
-    { name = "pre-commit", specifier = ">=3.3.1" },
-    { name = "ruff", specifier = ">=0.2.2" },
-]
-docs = [
-    { name = "docutils", specifier = ">=0.20" },
-    { name = "ipykernel", specifier = ">=6.29.5" },
-    { name = "m2r", specifier = ">=0.2" },
-    { name = "mkdocs", specifier = ">=1.6.1" },
-    { name = "mkdocs-gallery", specifier = ">=0.10.4" },
-    { name = "mkdocs-material", specifier = ">=9.6.12" },
-    { name = "mkdocstrings", extras = ["python"], specifier = ">=0.29.1" },
-    { name = "mkdocstrings-python", specifier = ">=1.16.10" },
-    { name = "numpydoc", specifier = ">=1.8.0" },
-    { name = "pandoc", specifier = ">=2.4" },
-]
-test = [
-    { name = "coverage", specifier = ">=7.2.5" },
-    { name = "pytest", specifier = ">=7.3.1" },
-    { name = "pytest-cov", specifier = ">=4.1.0" },
-    { name = "python-dotenv", specifier = ">=1.0.0" },
-    { name = "pyyaml", specifier = ">=6.0" },
 ]
 
 [[package]]
@@ -1263,7 +1215,7 @@ wheels = [
 
 [[package]]
 name = "osekit"
-version = "1.5.1"
+version = "1.7.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "matplotlib" },
@@ -1278,9 +1230,9 @@ dependencies = [
     { name = "soxr" },
     { name = "tqdm" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/60/52/ef0625e4c3fa0716da19795afca80494223bd10e5adf3d88cd5feb103655/osekit-1.5.1.tar.gz", hash = "sha256:e540129187f4e445cdbad92886b69963ea1319078c04a63464bd937d689aeeb9", size = 10739614, upload-time = "2026-11-16T10:44:42.799Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/3f/99/9851ff6222c80da9e8ef2536ce2f3c4de7c8cab2812cb1a5eceb2acfd90e/osekit-1.7.1.tar.gz", hash = "sha256:619039536a026180f95dfd95ff02b0adb01cfb6860b95f240d5d75ba9fec650a", size = 10751148, upload-time = "2026-12-10T17:44:07.299Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/4f/c4/d95e442d010313e91723b826eedab2c10ab0e084eed5ef327938445e3f65/osekit-1.5.1-py3-none-any.whl", hash = "sha256:0968423c54e0f5a6b233a99c461c79566d0125f9e51d665c5962a3e89026d702", size = 106252, upload-time = "2026-11-16T10:44:40.554Z" },
+    { url = "https://files.pythonhosted.org/packages/52/68/59f9a9cd0bf11bd3a16681c33aaf022d37aac50ec2f428cfa6c93346302c/osekit-1.7.1-py3-none-any.whl", hash = "sha256:ef9a02bedba60f70de7dee18ec94bd172e9339241884f14ed566db4da303546a", size = 109097, upload-time = "2026-12-10T17:44:05.888Z" },
 ]
 
 [[package]]
@@ -1475,7 +1427,7 @@ wheels = [
 [[package]]
 name = "pyhydrophone"
 version = "0.4.0"
-source = { editable = "../pyhydrophone" }
+source = { git = "https://github.com/fabrielB/pyhydrophone.git?branch=main#4dcbaaf0f938471430ee95c3084f1b338c71c1fd" }
 dependencies = [
     { name = "matplotlib" },
     { name = "mistune" },
@@ -1486,38 +1438,6 @@ dependencies = [
     { name = "scipy" },
     { name = "soundfile" },
     { name = "urllib3" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "matplotlib", specifier = ">=3.9.4" },
-    { name = "mistune", specifier = ">=3.2.1" },
-    { name = "openpyxl", specifier = ">=3.1.2" },
-    { name = "pandas", specifier = ">=2.0.2" },
-    { name = "pillow", specifier = ">=12.2.0" },
-    { name = "requests", specifier = ">=2.33.0" },
-    { name = "scipy", specifier = ">=1.13.1" },
-    { name = "soundfile", specifier = ">=0.12.1" },
-    { name = "urllib3", specifier = ">=2.7.0" },
-]
-
-[package.metadata.requires-dev]
-docs = [
-    { name = "docutils", specifier = ">=0.20" },
-    { name = "ipykernel", specifier = ">=6.29.5" },
-    { name = "m2r", specifier = ">=0.2" },
-    { name = "pillow", specifier = ">=12.2.0" },
-    { name = "sphinx", marker = "python_full_version >= '3.11'", specifier = ">=7.2.6" },
-    { name = "sphinx-copybutton", specifier = ">=0.5.2" },
-    { name = "sphinx-gallery", specifier = ">=0.19.0" },
-    { name = "sphinx-rtd-theme", specifier = ">=1.3.0" },
-]
-test = [
-    { name = "coverage", specifier = ">=7.2.5" },
-    { name = "pytest", specifier = ">=9.0.3" },
-    { name = "pytest-cov", specifier = ">=4.1.0" },
-    { name = "python-dotenv", specifier = ">=1.2.2" },
-    { name = "pyyaml", specifier = ">=6.0" },
 ]
 
 [[package]]
