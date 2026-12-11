@@ -14,9 +14,9 @@ def depth_mask(
     """True for samples inside the (optional) depth range."""
     mask = pd.Series(True, index=nav.index)
     if depth_min is not None:
-        mask &= nav["Depth"] >= depth_min
+        mask &= - nav["Depth"] >= depth_min
     if depth_max is not None:
-        mask &= nav["Depth"] <= depth_max
+        mask &= - nav["Depth"] <= depth_max
     return mask
 
 

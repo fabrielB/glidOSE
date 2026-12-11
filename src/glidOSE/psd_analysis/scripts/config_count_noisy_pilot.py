@@ -5,12 +5,13 @@ and navigation state.
 
 from pathlib import Path
 
-from glidOSE.psd_analysis.navigation import count_noise_state, load_noise_history
+from glidOSE.psd_analysis.navigation import load_noise_history
+from glidOSE.psd_analysis.count_noise import count_noise_state
 from glidOSE.psd_analysis.config import WorkflowConfig
 from glidOSE.psd_analysis.campaign import read_campaign_info
 
 ### Paramètre de config communs ###
-year = '2026'
+year = '2024'
 csv_path = Path(r"/audio/info_campaigns.csv")
 
 PROJECT_DIR = Path(r"/")
@@ -18,8 +19,10 @@ PROJECT_DIR = Path(r"/")
 info_cpg = read_campaign_info(csv_path, year)
 
 ### Paramètres d'exclusion du bruit ###
-depth_lim = 100.
-depth_lim = 0.
+# depth_min = -5
+# depth_max = 100
+depth_min = None
+depth_max = None
 
 nav_ascent = True,
 nav_descent = True,
@@ -47,7 +50,6 @@ common = dict(
     adc_voltage=adc_voltage,
     # --- Exclusion du bruit
     nav_csv=info_cpg["mission_dir"] / info_cpg["nav_path"],
-    nav_depth_limit=depth_lim,
     nav_ascent=True,
     nav_descent=True,
     noise_history_csv=info_cpg["mission_dir"] /
@@ -63,7 +65,7 @@ if __name__ == "__main__":
         resample_fs=fs_rspl,
     )
     noise_history = load_noise_history(cfg.noise_history_csv,cfg.begin,cfg.end)
-    noise_count_df = count_noise_state(cfg.nav,noise_history)
+    noise_count_df = count_noise_state(cfg.nav,noise_history, depth_min=depth_min, depth_max=depth_max)
 
     noise_count_df_selection = noise_count_df[
         noise_count_df["NavState"].isin(["Going up", "Going down"])
