@@ -49,11 +49,10 @@ def describe_noise_event(
     """States and duration of one noise interval."""
     inside = nav["Timestamp"].between(start, end)
     selected = nav[inside & in_depth]
-    vertical = selected["NavState"].isin(VERTICAL_STATES)
 
     return {
         "Pilot_state": single_state(selected["Pilot_state"]),
-        "NavState": single_state(selected.loc[vertical, "NavState"]),
+        "NavState": single_state(selected["NavState"]),
         # The first sample's duration starts before the interval: skip it
         "duration": durations[inside].iloc[1:].sum(),
     }
