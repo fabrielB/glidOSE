@@ -17,8 +17,8 @@ mpl.use("TkAgg")
 import matplotlib.pyplot as plt
 import xarray as xr
 
-from campaign_settings import make_settings
-from correlation_tools import (
+from glidOSE.speed_analysis.campaign_settings import make_settings
+from glidOSE.speed_analysis.correlation_tools import (
     band_csv_path,
     build_correlation_tables,
     compute_correlations,

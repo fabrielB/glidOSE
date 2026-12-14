@@ -6,7 +6,7 @@ import pypam
 import xarray as xr
 from scipy.signal import find_peaks
 from glidOSE.psd_analysis.naming import run_tag
-from scripts.TEST_get_pitch_vz import cfg_stw_resampled
+from glidOSE.psd_analysis.scripts.TEST_get_pitch_vz import cfg_stw_resampled
 
 mpl.use("TkAgg")
 #%%

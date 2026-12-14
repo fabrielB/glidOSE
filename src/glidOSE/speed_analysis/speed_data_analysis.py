@@ -16,8 +16,8 @@ mpl.use("TkAgg")  # avant l'import de pyplot
 import matplotlib.pyplot as plt
 import numpy as np
 
-from campaign_settings import make_settings
-from speed_data_tools import (
+from glidOSE.speed_analysis.campaign_settings import make_settings
+from glidOSE.speed_analysis.speed_data_tools import (
     COLORS,
     UNITS,
     AnalysisSettings,
