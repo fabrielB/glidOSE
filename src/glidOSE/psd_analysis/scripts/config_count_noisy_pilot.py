@@ -39,7 +39,7 @@ fs_rspl = None                 # Hz
 common = dict(
     # --- Entrées / sorties ---
     audio_dir=info_cpg["mission_dir"] / info_cpg["audio_path"],
-    output_dir=PROJECT_DIR / "audio",
+    output_dir=PROJECT_DIR / "exports",
     # --- Infos campagne ---
     begin=info_cpg["begin_cpg"],
     end=info_cpg["end_cpg"],
