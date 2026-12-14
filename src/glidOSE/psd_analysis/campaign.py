@@ -3,7 +3,7 @@ from pathlib import Path
 import pandas as pd
 
 
-def run_config_dir(df_campaign: pd.DataFrame, year: str):  #todo changer en get_config_dir ?
+def get_config_dir(df_campaign: pd.DataFrame, year: str):
     """
     Returns all the useful paths to run a config (WorkflowConfig)
 
@@ -50,9 +50,9 @@ def read_campaign_info(csv_path: Path, year: str)-> dict:
         df_campaign["end_cpg"] = pd.to_datetime(df_campaign["end_cpg"], utc=True)
     campaign = df_campaign.loc[df_campaign["year"] == year]
 
-    return dict(mission_dir=run_config_dir(df_campaign, year)[0],
-                audio_path=run_config_dir(df_campaign, year)[1],
-                nav_path=run_config_dir(df_campaign, year)[2],
+    return dict(mission_dir=get_config_dir(df_campaign, year)[0],
+                audio_path=get_config_dir(df_campaign, year)[1],
+                nav_path=get_config_dir(df_campaign, year)[2],
                 campaign_ = df_campaign.loc[df_campaign["year"] == year],
                 begin_cpg=campaign["begin_cpg"].iloc[0],
                 end_cpg=campaign["end_cpg"].iloc[0])
