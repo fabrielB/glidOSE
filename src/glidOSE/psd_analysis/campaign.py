@@ -42,7 +42,7 @@ def read_campaign_info(csv_path: Path, year: str)-> dict:
             begin_cpg=(pd.Timestamp("2024-02-24 10:00:00", tz="UTC"),pd.Timestamp("2025-01-19 00:10:00", tz="UTC"),pd.Timestamp("2026-02-10 06:10:00", tz="UTC")),
             end_cpg=(pd.Timestamp("2024-03-01 05:10:00", tz="UTC"),pd.Timestamp("2025-01-28 20:10:00", tz="UTC"),pd.Timestamp("2026-02-18 23:00:00", tz="UTC")),
         )
-        csv_path.parent.absolute().mkdir(parents=True, exist_ok=True)
+        csv_path.parent.mkdir(parents=True, exist_ok=True)
         df_campaign = pd.DataFrame(dico_campaign)
         df_campaign.to_csv(csv_path, index=False)
     else:
