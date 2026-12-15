@@ -35,12 +35,14 @@ def read_campaign_info(csv_path: Path, year: str)-> dict:
         Path to the campaign info CSV file
     """
     if not csv_path.exists():
+        print("Creating campaign info csv file in folder from default information (might be obsolete)")
         dico_campaign = dict(
             year=('2024','2025','2026'),
             mission_number=(58,60,62),
             begin_cpg=(pd.Timestamp("2024-02-24 10:00:00", tz="UTC"),pd.Timestamp("2025-01-19 00:10:00", tz="UTC"),pd.Timestamp("2026-02-10 06:10:00", tz="UTC")),
             end_cpg=(pd.Timestamp("2024-03-01 05:10:00", tz="UTC"),pd.Timestamp("2025-01-28 20:10:00", tz="UTC"),pd.Timestamp("2026-02-18 23:00:00", tz="UTC")),
         )
+        csv_path.parent.absolute().mkdir(parents=True, exist_ok=True)
         df_campaign = pd.DataFrame(dico_campaign)
         df_campaign.to_csv(csv_path, index=False)
     else:
