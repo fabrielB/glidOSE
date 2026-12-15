@@ -28,7 +28,32 @@ GRANULARITIES = ("episode", "audiodata")
 
 @dataclass
 class CalibrationData:
-    """Hydrophone, preamplifier and ADC calibration settings."""
+    """
+    Hydrophone, preamplifier and ADC calibration settings.
+
+    Attributes
+    ----------
+    calibration_file : Path or None, default=None
+        Hydrophone frequency calibration file used by PyPAM.
+    freq_calibration_max_hz : float or None, default=100.0
+        Maximum frequency (Hz) up to which frequency-dependent calibration
+        is applied. If None, correction is applied over the entire frequency
+        range.
+    sensitivity_db : float, default=-200.2
+        Hydrophone sensitivity in dB re 1 V/µPa, excluding preamplifier gain.
+    preamp_gain : float, default=25.5
+        Preamplifier gain in dB.
+    adc_voltage : float, default=2.5
+        ADC full-scale voltage in V (peak-to-peak voltage is 2 * adc_voltage).
+
+    Notes
+      -----
+      The total sensitivity used by OSEkit is computed from the hydrophone
+      sensitivity, preamplifier gain and ADC voltage. The sensitivity mentionned in TRAC
+      is the sum of preamplifier and hydrophone sensitivity but in order to use it in PyPAM
+      for frequency dependant calibration one needs to put sensitivity_db equal to the linear
+      state value in the calibration file and deduce the corresponding preamplifier sensitivity.
+    """
 
     calibration_file: Path | None = None
     freq_calibration_max_hz: float | None = 100.0
@@ -68,7 +93,25 @@ class CalibrationData:
 
 @dataclass
 class PipelineData:
-    """Processing actions and output products requested from the pipeline."""
+    """
+    Processing actions and output products requested from the pipeline.
+
+    Attributes
+    ----------
+    audio_export : bool, default=False
+      Whether cleaned audio segments are exported as WAV files.
+    welch : bool, default=False
+      Whether Welch PSD estimates are exported as NPZ files.
+    spectrogram : bool, default=False
+      Whether spectrograms are exported as PNG files.
+    spectrum : bool, default=False
+      Whether spectrum matrices are exported as NPZ files.
+    plot_spectrogram : bool, default=False
+      Whether selected spectrograms are displayed.
+    psd_pypam : bool, default=False
+      Whether PyPAM hybrid millidecade PSD analysis is performed.
+      Requires audio_export=True.
+    """
 
     audio_export: bool = False
     welch: bool = False
@@ -85,7 +128,21 @@ class PipelineData:
 
 @dataclass
 class OsekitData:
-    """Settings specific to OSEkit audio export and spectral processing."""
+    """Settings specific to OSEkit audio export and spectral processing.
+
+    Attributes
+    ----------
+    audio_subtype : str or None, default=None
+      WAV encoding subtype. None selects the OSEkit default (PCM 16-bit). #todo parler de subtype audio dans osekit avec Gautier
+    start_plot : int, default=0
+      Index of the first spectrogram to display.
+    stop_plot : int or None, default=None
+      Index after the last spectrogram to display.
+    win_duration_s : float, default=1.0
+      Spectral analysis window duration in seconds.
+    overlap : float, default=0.0
+      Fractional overlap between consecutive FFT windows.
+    """
 
     audio_subtype: str | None = None
     start_plot: int = 0
@@ -115,7 +172,19 @@ class OsekitData:
 
 @dataclass
 class PypamData:
-    """Settings specific to PyPAM hybrid millidecade PSD analysis."""
+    """
+    Settings specific to PyPAM hybrid millidecade PSD analysis.
+
+    Attributes
+    ----------
+    bin_overlap : float, default=0.0
+      Fractional overlap between consecutive PyPAM analysis bins.
+    dc_subtract : bool, default=False
+      Whether the DC component is removed before spectral analysis.
+    bandwidth : list of float or None, default=None
+      Frequency band limits in Hz used for PyPAM analysis.
+      If None, the band extends from 1 Hz to the Nyquist frequency.
+    """
 
     bin_overlap: float = 0.0
     dc_subtract: bool = False
@@ -145,7 +214,37 @@ class PypamData:
 
 @dataclass
 class PreprocessingData:
-    """Audio-file parsing, time selection, segmentation and resampling settings."""
+    """
+    Audio-file parsing, time selection, segmentation and resampling settings.
+
+    Attributes
+    ----------
+    audio_extensions : tuple of str, default=(".wav",)
+        File extensions considered when searching for audio recordings.
+    strptime_format : str, default="%y%m%d_%H%M%S"
+        Timestamp format used to extract recording dates from filenames.
+    timezone : str, default="UTC"
+        Timezone associated with timestamps extracted from audio filenames.
+    data_duration : pandas.Timedelta, default=1 minute
+        Duration of each AudioData segment.
+    begin, end : pandas.Timestamp or None, default=None
+        Optional time boundaries of the processing period.
+        Timestamps must be timezone-aware. If None, the corresponding
+        boundary is inferred from the available audio files.
+    campaign_year : str, default="2026"
+        Campaign year used in output folder names.
+    first, last : int or None, default=None
+        Indices defining the AudioData subset to process after cleaning.
+        The interval follows Python slicing conventions: [first, last).
+    resample_fs : float or None, default=None
+        Target sampling frequency in Hz. If None, the original sampling
+        frequency is preserved.
+    resample_quality : str, default="MQ"
+        SOXR resampling quality preset, used for both upsampling and
+        downsampling.
+    normalization : Normalization, default=Normalization.RAW
+        Audio normalization mode used by OSEkit.
+    """
 
     audio_extensions: tuple[str, ...] = (".wav",)
     strptime_format: str = r"%y%m%d_%H%M%S"
@@ -225,7 +324,48 @@ class PreprocessingData:
 
 @dataclass
 class FilterData:
-    """Navigation, pilot-noise and audio-segment filtering settings."""
+    """Navigation, pilot-noise and audio-segment filtering settings.
+
+    Attributes
+    ----------
+    nav_csv : Path or None, default=None
+        Navigation data CSV file. If None, navigation-based exclusion
+        and speed filtering are disabled.
+    noise_history_csv : Path or None, default=None
+        Pilot noise history CSV file. If None, pilot activity is not used
+        for noise exclusion.
+    nav_depth_limit : float, default=100.0
+        Minimum absolute depth in m required for a navigation episode
+        to be considered valid. Depth is chosen to be negative underwater, so valid
+        samples satisfy Depth < -nav_depth_limit. #todo inverser le signe de depth (plus logique?)
+    nav_ascent, nav_descent : bool, default=True
+        Whether ascending and descending navigation episodes are retained.
+    nav_pilot_state: str or None, default=None
+        Either manual or automatic. Supported keys are "auto_all", "manual_all", "auto_ballast" and "auto_pitch".
+    speed_criteria : dict, default={"stw": None, "pitch": None, "vz": None, "ballast": None}
+        Optional minimum and maximum bounds for speed-related parameters.
+        Supported keys are "stw", "pitch", "vz" and "ballast".
+        Values are expressed as (lower_bound, upper_bound), with:
+        - stw: speed through water in cm/s;
+        - pitch: absolute pitch angle in degrees;
+        - vz: absolute vertical velocity in cm/s.
+        - ballast: absolute ballast in mL.
+        None means that the corresponding criterion is disabled.
+    granularity : {"episode", "audiodata"}, default="episode" # todo renommer episode différement (trop ambigue)
+        Temporal scale used to evaluate speed criteria:
+        - "episode": mean values are computed over each navigation episode.
+        - "audiodata": mean values are computed over each AudioData segment.
+    pilot_delay_s : float, default=6.0
+        Pilot noise interval correction delay in seconds.
+    min_duration_s : float or None, default=None
+        Minimum navigation episode duration in seconds. If None, the
+        minimum duration is inferred from the navigation sampling interval.
+    pilot_noise_min_duration_s : float, default=10.0
+        Minimum duration in seconds imposed on pilot noise intervals.
+    min_populated_ratio : float, default=0.9
+        Minimum fraction of valid audio samples required to retain an
+        AudioData segment after cleaning.
+    """
 
     nav_csv: Path | None = None
     noise_history_csv: Path | None = None
@@ -370,6 +510,23 @@ class WorkflowConfig:
 
     Each nested dataclass groups and validates settings for one part of the
     workflow. This class validates only dependencies between those groups.
+
+    Attributes
+    ----------
+    audio_dir : Path
+        Root directory containing the raw audio recordings.
+    output_dir : Path
+        Root directory where processed data and analysis results are saved.
+    export_folder_names: dict[str, str], default=dict()
+        Non-mandatory names of output folders. If empty default name is given
+        (see `get_output_folder_name` in `glidose.psd_analysis.naming`).
+    calibration, pipeline, osekit, pypam, preprocessing, filtering
+        See subclass docstrings
+
+    Notes
+    -----
+    The raw and output sampling frequencies are determined from the first audio
+    file of the campaign and resampling settings, respectively.
     """
 
     audio_dir: Path
