@@ -46,7 +46,7 @@ def build_preprocessing_metadata(cfg: WorkflowConfig) -> dict:
             "output_fs_hz": cfg.output_fs,
             "resample_quality": cfg.preprocessing.resample_quality,
             "normalization": cfg.preprocessing.normalization.value,
-            "end_to_end_db": cfg.preprocessing.end_to_end_db,
+            "end_to_end_db": cfg.calibration.end_to_end_db,
         },
     }
 
@@ -86,7 +86,7 @@ def build_cleanaudio_metadata(
     }
 
 def build_psdpypam_metadata(cfg: WorkflowConfig) -> dict:
-    """Build metadata describing the psd run in pypamm (audio parent + spectral analysis parameters."""
+    """Build metadata describing the psd run in pypamm (audio parent + spectral analysis parameters)."""
     return {
         "audio_parent": str(
             get_output_folder_name(cfg,"audio") / "metadata.json"
@@ -180,7 +180,7 @@ def is_audio_dataset_cache_valid(
     # Step 4: Check valid end_to_end_db on first data.
     if not np.isclose(
             first_data["instrument"]["end_to_end_db"],
-            cfg.preprocessing.end_to_end_db,
+            cfg.calibration.end_to_end_db,
     ):
         return False
 

@@ -331,7 +331,7 @@ def export_outputs(
         print(f"{len(ads.data)} data exported on disc")
         spectrogram_folder = get_output_folder_name(cfg, "spectrogram")
         spectrum_folder = get_output_folder_name(cfg, "spectrum")
-        # Sx calculé une seule fois pour les deux sorties
+        # Sx computed once for both outputs
         sds.save_all(
             spectrum_folder=spectrum_folder,
             spectrogram_folder=spectrogram_folder,
@@ -650,7 +650,6 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     psd_hmb.to_netcdf(output_folder / f"PSD_hmd_{cfg.nfft}nfft_{cfg.spectral.overlap}overlap.nc")
     # save metadata
     metadata = build_psdpypam_metadata(cfg)
-    psd_pypam_folder = get_output_folder_name(cfg, "psd_pypam")
-    psd_pypam_folder.mkdir(parents=True, exist_ok=True)
-    metadata_path = psd_pypam_folder / "metadata.json"
+    output_folder.mkdir(parents=True, exist_ok=True)
+    metadata_path = output_folder / "metadata.json"
     write_metadata(metadata, metadata_path)
