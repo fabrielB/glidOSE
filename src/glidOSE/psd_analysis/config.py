@@ -128,7 +128,7 @@ class PipelineData:
 
 @dataclass
 class OsekitData:
-    """Settings specific to OSEkit audio export and spectral processing.
+    """Settings specific to OSEkit audio export plotting.
 
     Attributes
     ----------
@@ -138,17 +138,12 @@ class OsekitData:
       Index of the first spectrogram to display.
     stop_plot : int or None, default=None
       Index after the last spectrogram to display.
-    win_duration_s : float, default=1.0
-      Spectral analysis window duration in seconds.
-    overlap : float, default=0.0
-      Fractional overlap between consecutive FFT windows.
     """
 
     audio_subtype: str | None = None
     start_plot: int = 0
     stop_plot: int | None = None
-    win_duration_s: float = 1.0
-    overlap: float = 0.0
+
 
     def __post_init__(self) -> None:
         if self.start_plot < 0:
@@ -163,12 +158,31 @@ class OsekitData:
         ):
             raise ValueError("'start_plot' must be strictly smaller than 'stop_plot'.")
 
+@dataclass
+class SpectralData:
+    """Common settings for spectral analysis.
+
+    Attributes
+    ----------
+    win_duration_s : float, default=1.0
+        Spectral analysis window duration in seconds.
+    overlap : float, default=0.0
+        Fractional overlap between consecutive FFT windows.
+    """
+
+    win_duration_s: float = 1.0
+    overlap: float = 0.0
+
+    def __post_init__(self) -> None:
         if not np.isfinite(self.win_duration_s) or self.win_duration_s <= 0:
-            raise ValueError("'win_duration_s' must be finite and strictly positive.")
+            raise ValueError(
+                "'win_duration_s' must be finite and strictly positive."
+            )
 
         if not np.isfinite(self.overlap) or not 0 <= self.overlap < 1:
-            raise ValueError(f"'overlap' must be in [0, 1). Received {self.overlap}.")
-
+            raise ValueError(
+                f"'overlap' must be finite and in [0, 1). Received {self.overlap}."
+            )
 
 @dataclass
 class PypamData:
@@ -178,12 +192,14 @@ class PypamData:
     Attributes
     ----------
     bin_overlap : float, default=0.0
-      Fractional overlap between consecutive PyPAM analysis bins.
+        Fractional overlap between consecutive PyPAM psd analysis temporal bins.
+        A temporal bin is the total duration over which the welch computation is performed
+        (to obtain the PSD, averages of welchs over temporal bins is computed).
     dc_subtract : bool, default=False
-      Whether the DC component is removed before spectral analysis.
+        Whether the DC component is removed before spectral analysis.
     bandwidth : list of float or None, default=None
-      Frequency band limits in Hz used for PyPAM analysis.
-      If None, the band extends from 1 Hz to the Nyquist frequency.
+        Frequency band limits in Hz used for PyPAM analysis.
+        If None, the band extends from 1 Hz to the Nyquist frequency.
     """
 
     bin_overlap: float = 0.0
@@ -534,9 +550,11 @@ class WorkflowConfig:
     export_folder_names: dict[str, str] = field(default_factory=dict)
 
     calibration: CalibrationData = field(default_factory=CalibrationData)
-    pipeline: PipelineData = field(default_factory=PipelineData)
     osekit: OsekitData = field(default_factory=OsekitData)
     pypam: PypamData = field(default_factory=PypamData)
+    spectral: SpectralData = field(default_factory=SpectralData)
+
+    pipeline: PipelineData = field(default_factory=PipelineData)
     preprocessing: PreprocessingData = field(default_factory=PreprocessingData)
     filtering: FilterData = field(default_factory=FilterData)
 
