@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 import numpy as np
 from glidOSE.psd_analysis.config import WorkflowConfig
-from glidOSE.psd_analysis.naming import get_preprocessed_folder, get_output_folder_name
+from glidOSE.psd_analysis.naming import get_preprocessed_cache_folder, get_output_folder_name
 
 PREPROCESSING_METADATA_VERSION = 1
 
@@ -62,12 +62,13 @@ def build_nav_episodes_metadata(cfg: WorkflowConfig) -> dict:
 def build_cleanaudio_metadata(
     cfg: WorkflowConfig,
     audio_counts: dict,
+    parent_cache_id: str,
 ) -> dict:
     """Build metadata describing the clean audio cache."""
 
     return {
         "preprocessing_parent": str(
-            get_preprocessed_folder(cfg) / "metadata.json"
+            get_preprocessed_cache_folder(cfg, cache_id=parent_cache_id) / "metadata.json"
         ),
         "cleaning_criteria": {
             "navstate": {

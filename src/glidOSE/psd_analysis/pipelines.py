@@ -534,6 +534,7 @@ def run_osekit_pipeline(
         "after_cleaning": n_after_cleaning,
         "exported": len(ads_work.data) if cfg.audio_export else None,
     }
+    # cache_id = compute_metadata_hash(metadata)
     metadata = build_cleanaudio_metadata(cfg, audiocounts)
     clean_audio_folder = get_output_folder_name(cfg, "audio")
     clean_audio_folder.mkdir(parents=True, exist_ok=True)
