@@ -35,27 +35,27 @@ def build_preprocessing_metadata(cfg: WorkflowConfig) -> dict:
     return {
         "metadata_version": PREPROCESSING_METADATA_VERSION,
         "campaign": {
-            "year": cfg.campaign_year,
+            "year": cfg.preprocessing.campaign_year,
             "audio_source": str(Path(cfg.audio_dir).resolve()),
         },
         "audio": {
-            "begin": None if cfg.begin is None else cfg.begin.isoformat(),
-            "end": None if cfg.end is None else cfg.end.isoformat(),
-            "data_duration_s": cfg.data_duration.total_seconds(),
+            "begin": None if cfg.preprocessing.begin is None else cfg.preprocessing.begin.isoformat(),
+            "end": None if cfg.preprocessing.end is None else cfg.preprocessing.end.isoformat(),
+            "data_duration_s": cfg.preprocessing.data_duration.total_seconds(),
             "raw_fs_hz": cfg.raw_fs,
             "output_fs_hz": cfg.output_fs,
-            "resample_quality": cfg.resample_quality,
-            "normalization": cfg.normalization.value,
-            "end_to_end_db": cfg.end_to_end_db,
+            "resample_quality": cfg.preprocessing.resample_quality,
+            "normalization": cfg.preprocessing.normalization.value,
+            "end_to_end_db": cfg.preprocessing.end_to_end_db,
         },
     }
 
 def build_nav_episodes_metadata(cfg: WorkflowConfig) -> dict:
     """Build metadata used to validate the navigation episodes cache."""
     return {
-        "navigation_source": _file_info(cfg.nav_csv),
-        "depth_limit_m": cfg.nav_depth_limit,
-        "min_duration_s": cfg.min_duration_s,
+        "navigation_source": _file_info(cfg.filtering.nav_csv),
+        "depth_limit_m": cfg.filtering.nav_depth_limit,
+        "min_duration_s": cfg.filtering.min_duration_s,
         "speed_parameters": ["stw", "pitch", "vz", "ballast"],
     }
 
@@ -71,16 +71,16 @@ def build_cleanaudio_metadata(
         ),
         "cleaning_criteria": {
             "navstate": {
-                "ascent": cfg.nav_ascent,
-                "descent": cfg.nav_descent,
+                "ascent": cfg.filtering.nav_ascent,
+                "descent": cfg.filtering.nav_descent,
             },
-            "pilotstate": cfg.nav_pilot_state,
-            "speed_criteria": cfg.speed_criteria,
-            "granularity": cfg.granularity,
+            "pilotstate": cfg.filtering.nav_pilot_state,
+            "speed_criteria": cfg.filtering.speed_criteria,
+            "granularity": cfg.filtering.granularity,
         },
         "audio_subset": {
-            "first": cfg.first,
-            "last": cfg.last,
+            "first": cfg.preprocessing.first,
+            "last": cfg.preprocessing.last,
         },
         "audio_counts": audio_counts,
     }
@@ -92,9 +92,9 @@ def build_psdpypam_metadata(cfg: WorkflowConfig) -> dict:
             get_output_folder_name(cfg,"audio") / "metadata.json"
         ),
         "spectral_params": {
-            "window_duration": cfg.win_duration_s,
+            "window_duration": cfg.spectral.win_duration_s,
             "nfft": cfg.nfft,
-            "overlap": cfg.overlap,
+            "overlap": cfg.spectral.overlap,
             # "band": "hybrid millidecade" # todo implémenter un nouveau paramètre pour choisir le type de bande fréquentielle utilisée.
         }
     }
@@ -146,22 +146,22 @@ def is_audio_dataset_cache_valid(
     except (KeyError, ValueError, TypeError, StopIteration):
         return False
 
-    if audio_metadata["resample_quality"] != cfg.resample_quality:
+    if audio_metadata["resample_quality"] != cfg.preprocessing.resample_quality:
         return False
     # Step 1: Check campaign boundaries.
     if cached_begin >= cached_end:
         return False
 
-    if cfg.begin is not None:
-        if cached_begin != pd.to_datetime(cfg.begin, utc=True):
+    if cfg.preprocessing.begin is not None:
+        if cached_begin != pd.to_datetime(cfg.preprocessing.begin, utc=True):
             return False
 
-    if cfg.end is not None:
-        if cached_end != pd.to_datetime(cfg.end, utc=True):
+    if cfg.preprocessing.end is not None:
+        if cached_end != pd.to_datetime(cfg.preprocessing.end, utc=True):
             return False
 
-    if cfg.begin is None and cfg.end is None:
-        if str(cached_begin.year) != str(cfg.campaign_year):
+    if cfg.preprocessing.begin is None and cfg.preprocessing.end is None:
+        if str(cached_begin.year) != str(cfg.preprocessing.campaign_year):
             return False
 
     # Step 2: Check valid data_duration on first data.
@@ -170,7 +170,7 @@ def is_audio_dataset_cache_valid(
             - pd.to_datetime(first_data["begin"], utc=True)
     )
 
-    if cached_data_duration != cfg.data_duration:
+    if cached_data_duration != cfg.preprocessing.data_duration:
         return False
 
     # Step 3: Check valid resampling frequency on first data.
@@ -180,12 +180,12 @@ def is_audio_dataset_cache_valid(
     # Step 4: Check valid end_to_end_db on first data.
     if not np.isclose(
             first_data["instrument"]["end_to_end_db"],
-            cfg.end_to_end_db,
+            cfg.preprocessing.end_to_end_db,
     ):
         return False
 
     # Step 5: Check valid normalization state on first data.
-    if first_data["normalization"] != cfg.normalization.value:
+    if first_data["normalization"] != cfg.preprocessing.normalization.value:
         return False
 
     return True

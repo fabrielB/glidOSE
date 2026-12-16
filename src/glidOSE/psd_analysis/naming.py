@@ -25,16 +25,16 @@ def get_output_folder_name(
     except KeyError:
         msg = f"kind must be one of {sorted(OUTPUT_KINDS)}, received {kind!r}."
         raise ValueError(msg) from None
-    default_name = '_'.join([default_name,cfg.speed_tag,cfg.navstate_tag,cfg.campaign_year]) \
-        if any(value is not None for value in cfg.speed_criteria.values()) \
-        else '_'.join([default_name,cfg.navstate_tag,cfg.campaign_year])
+    default_name = '_'.join([default_name,cfg.filtering.speed_tag,cfg.filtering.navstate_tag,cfg.preprocessing.campaign_year]) \
+        if any(value is not None for value in cfg.filtering.speed_criteria.values()) \
+        else '_'.join([default_name,cfg.filtering.navstate_tag,cfg.preprocessing.campaign_year])
     name = cfg.export_folder_names.get(name_key) or default_name
 
     return Path(cfg.output_dir).joinpath(*parent, name)
 
 def get_preprocessed_folder(cfg: WorkflowConfig) -> Path:
     """Return the campaign-level preprocessed data folder."""
-    return Path(cfg.output_dir) / "data" / "preprocessed" / cfg.campaign_year
+    return Path(cfg.output_dir) / "data" / "preprocessed" / cfg.preprocessing.campaign_year
 
 def get_preprocessed_cache_folder(
     cfg: WorkflowConfig,
@@ -57,4 +57,4 @@ def run_tag(cfg: WorkflowConfig,
     output_folder = None
     if folder_name is not None:
         output_folder = get_output_folder_name(cfg, kind=folder_name)
-    return cfg.phase_tag, cfg.speed_tag, cfg.navstate_tag, output_folder
+    return cfg.preprocessing.phase_tag, cfg.filtering.speed_tag, cfg.filtering.navstate_tag, output_folder

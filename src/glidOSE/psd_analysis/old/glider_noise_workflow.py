@@ -845,30 +845,30 @@ def build_noisy_intervals(
 ) -> pd.DataFrame:
     """Concatène les intervalles bruyants issus de la nav et de l'historique pilote."""
     parts = []
-    if cfg.nav_csv is not None:
-        nav = cfg.nav
+    if cfg.filtering.nav_csv is not None:
+        nav = cfg.filtering.nav
         parts.append(
             get_nav_noise(
                 nav,
                 episodes=nav_episodes,
                 begin=begin,
                 end=end,
-                depth_lim=cfg.nav_depth_limit,
-                descent=cfg.nav_descent,
-                ascent=cfg.nav_ascent,
-                speed_criteria=cfg.active_criteria,
-                min_duration_s=cfg.min_duration_s,
-                granularity=cfg.granularity
+                depth_lim=cfg.filtering.nav_depth_limit,
+                descent=cfg.filtering.nav_descent,
+                ascent=cfg.filtering.nav_ascent,
+                speed_criteria=cfg.filtering.active_criteria,
+                min_duration_s=cfg.filtering.min_duration_s,
+                granularity=cfg.filtering.granularity
             ),
         )
-    if cfg.noise_history_csv is not None:
-        history = load_noise_history(cfg.noise_history_csv, begin=begin, end=end)
+    if cfg.filtering.noise_history_csv is not None:
+        history = load_noise_history(cfg.filtering.noise_history_csv, begin=begin, end=end)
         pilot = get_pilot_noise(history)
         parts.append(
             delay_noise_intervals(
                 pilot,
-                delay_s=cfg.pilot_delay_s,
-                duration_min_s=cfg.pilot_noise_min_duration_s,
+                delay_s=cfg.filtering.pilot_delay_s,
+                duration_min_s=cfg.filtering.pilot_noise_min_duration_s,
             ),
         )
     if not parts:
@@ -934,15 +934,15 @@ def clean_dataset(
     Exclut le bruit puis retire les data trop vides ne respectant pas les critères de la config.
     Retourne les data retirées et les valeurs des critères de vitesse.
     """
-    criteria = cfg.active_criteria
+    criteria = cfg.filtering.active_criteria
     speed_params = np.full((len(ads.data), 4), np.nan)
     if not noisy_intervals.empty or criteria:
         for i, ad in enumerate(ads.data):
             if not noisy_intervals.empty:
                 delete_noise(noisy_intervals, ad)
-            if (criteria and cfg.granularity == "audiodata"
+            if (criteria and cfg.filtering.granularity == "audiodata"
                     and ad.populated_ratio > min_populated_ratio):
-                stw, pitch, vz, n = compute_speed_params(cfg.nav, ad.begin, ad.end)
+                stw, pitch, vz, n = compute_speed_params(cfg.filtering.nav, ad.begin, ad.end)
                 speed_params[i] = stw, pitch, vz, n
                 values = dict(stw=stw, pitch=pitch, vz=vz)
                 if not all(within(values[k], lo, hi) for k, (lo, hi) in criteria.items()):
@@ -963,34 +963,34 @@ def build_audio_dataset(cfg: WorkflowConfig) -> AudioDataset:
 
     # Modification des configs de resample par défaut d'Osekit
     config.resample_quality_settings.update(
-        downsample=cfg.resample_quality,
-        upsample=cfg.resample_quality,
+        downsample=cfg.preprocessing.resample_quality,
+        upsample=cfg.preprocessing.resample_quality,
     )
     audio_files = sorted(
         p
         for p in Path(cfg.audio_dir).rglob("*")
-        if p.suffix.lower() in cfg.audio_extensions
+        if p.suffix.lower() in cfg.preprocessing.audio_extensions
     )
     if not audio_files:
-        msg = f"Aucun fichier {cfg.audio_extensions} trouvé dans {cfg.audio_dir}"
+        msg = f"Aucun fichier {cfg.preprocessing.audio_extensions} trouvé dans {cfg.audio_dir}"
         raise FileNotFoundError(msg)
 
     afs = [
-        AudioFile(path, strptime_format=cfg.strptime_format, timezone=cfg.timezone)
+        AudioFile(path, strptime_format=cfg.preprocessing.strptime_format, timezone=cfg.preprocessing.timezone)
         for path in audio_files
     ]
 
     ads = AudioDataset.from_files(
         afs,
-        begin=cfg.begin if cfg.begin is not None else min(af.begin for af in afs),
-        end=cfg.end if cfg.end is not None else max(af.end for af in afs),
-        data_duration=cfg.data_duration,
-        instrument=Instrument(end_to_end_db=cfg.end_to_end_db),
-        normalization=cfg.normalization,
+        begin=cfg.preprocessing.begin if cfg.preprocessing.begin is not None else min(af.begin for af in afs),
+        end=cfg.preprocessing.end if cfg.preprocessing.end is not None else max(af.end for af in afs),
+        data_duration=cfg.preprocessing.data_duration,
+        instrument=Instrument(end_to_end_db=cfg.preprocessing.end_to_end_db),
+        normalization=cfg.preprocessing.normalization,
     )
 
-    if cfg.resample_fs is not None:
-        ads.sample_rate = cfg.resample_fs
+    if cfg.preprocessing.resample_fs is not None:
+        ads.sample_rate = cfg.preprocessing.resample_fs
     return ads
 
 
@@ -999,7 +999,7 @@ def build_spectro_dataset(ads: AudioDataset, cfg: WorkflowConfig) -> SpectroData
     """
     fs = ads.sample_rate
     win_size = cfg.nfft
-    hop = int((1 - cfg.overlap) * win_size)
+    hop = int((1 - cfg.spectral.overlap) * win_size)
 
     sft = ShortTimeFFT(
         win=hann(win_size),
@@ -1096,7 +1096,7 @@ def plot_spectro(sds: SpectroDataset,
     if sds is None:
         return
 
-    start_idx, stop_idx = cfg.start_plot, cfg.stop_plot
+    start_idx, stop_idx = cfg.osekit.start_plot, cfg.osekit.stop_plot
     for i, sd in enumerate(sds.data[start_idx:stop_idx]):
         fig, ax = plt.subplots()
         sd.plot(ax=ax)
@@ -1131,9 +1131,9 @@ def get_output_folder_name(cfg: WorkflowConfig, kind: str) -> Path:
         msg = f"kind doit être l'un de {sorted(OUTPUT_KINDS)}, reçu {kind!r}."
         raise ValueError(msg) from None
 
-    minutes = int(cfg.data_duration.total_seconds() // 60)
+    minutes = int(cfg.preprocessing.data_duration.total_seconds() // 60)
     parts = [
-        cfg.phase_tag,
+        cfg.preprocessing.phase_tag,
         f"{minutes}min",
         label,
         f"{cfg.output_fs / 1e3:g}kHz",
@@ -1141,13 +1141,13 @@ def get_output_folder_name(cfg: WorkflowConfig, kind: str) -> Path:
 
     if kind != "audio_json":
         parts.extend([
-            cfg.navstate_tag,
-            cfg.speed_tag,
-            cfg.granularity,
-            str(cfg.campaign_year),
+            cfg.filtering.navstate_tag,
+            cfg.filtering.speed_tag,
+            cfg.filtering.granularity,
+            str(cfg.preprocessing.campaign_year),
         ])
     else:
-        parts.append(str(cfg.campaign_year))
+        parts.append(str(cfg.preprocessing.campaign_year))
 
     name = "_".join(part for part in parts if part)
     return Path(cfg.output_dir).joinpath(*parent, name)
@@ -1162,13 +1162,13 @@ def export_outputs(
 
     # link=False : les sorties spectrales sont calculées depuis les données en mémoire
     # (flottantes), pas depuis les wav relus (PCM 16 bits par défaut).
-    if cfg.audio_export:
-        ads.write(folder=get_output_folder_name(cfg, 'audio'), subtype=cfg.audio_subtype, link=False)
+    if cfg.pipeline.audio_export:
+        ads.write(folder=get_output_folder_name(cfg, 'audio'), subtype=cfg.osekit.audio_subtype, link=False)
 
     if sds is None:
         return
 
-    if cfg.spectrum and cfg.spectrogram:
+    if cfg.pipeline.spectrum and cfg.pipeline.spectrogram:
         spectrogram_folder = get_output_folder_name(cfg, "spectrogram")
         spectrum_folder = get_output_folder_name(cfg, "spectrum")
         # Sx calculé une seule fois pour les deux sorties
@@ -1176,20 +1176,20 @@ def export_outputs(
             spectrum_folder=spectrum_folder,
             spectrogram_folder=spectrogram_folder,
         )
-    elif cfg.spectrogram:
+    elif cfg.pipeline.spectrogram:
         spectrogram_folder = get_output_folder_name(cfg, "spectrogram")
         sds.save_spectrogram(folder=spectrogram_folder)
-    elif cfg.spectrum:
+    elif cfg.pipeline.spectrum:
         spectrum_folder = get_output_folder_name(cfg, "spectrum")
         sds.write(folder=spectrum_folder)
 
-    if cfg.welch:
+    if cfg.pipeline.welch:
         welch_folder = get_output_folder_name(cfg, "welch")
         sds.write_welch(folder=welch_folder)
 
 # def print_dataset_bounds(label: str, ads: AudioDataset, cfg: WorkflowConfig):
 #     print(f"\n--- {label} ---")
-#     print(f"cfg.begin / cfg.end : {cfg.begin} -> {cfg.end}")
+#     print(f"cfg.preprocessing.begin / cfg.preprocessing.end : {cfg.preprocessing.begin} -> {cfg.preprocessing.end}")
 #     print(f"ads.begin / ads.end : {ads.begin} -> {ads.end}")
 #     print(f"1er AudioData       : {ads.data[0].begin} -> {ads.data[0].end}")
 #     print(f"Dernier AudioData   : {ads.data[-1].begin} -> {ads.data[-1].end}")
@@ -1208,15 +1208,15 @@ def run_preprocessing(cfg: WorkflowConfig,
     """
     ads_preprocessed = build_audio_dataset(cfg)
 
-    print(f"{len(ads_preprocessed.data)} data de {cfg.data_duration} ; fs = {ads_preprocessed.sample_rate} Hz")
-    if cfg.nav_csv is None:
+    print(f"{len(ads_preprocessed.data)} data de {cfg.preprocessing.data_duration} ; fs = {ads_preprocessed.sample_rate} Hz")
+    if cfg.filtering.nav_csv is None:
         nav_episodes = None
     else:
-        nav = cfg.nav
+        nav = cfg.filtering.nav
         nav_episodes = get_nav_episodes(
             nav,
-            depth_lim=cfg.nav_depth_limit,
-            min_duration_s=cfg.min_duration_s,
+            depth_lim=cfg.filtering.nav_depth_limit,
+            min_duration_s=cfg.filtering.min_duration_s,
             with_spd_criteria=True,
         )
     if write_json:
@@ -1243,15 +1243,15 @@ def run_preprocessing(cfg: WorkflowConfig,
 #         cfg,
 #         ads_work,
 #         noisy_intervals,
-#         cfg.min_populated_ratio,
+#         cfg.filtering.min_populated_ratio,
 #     )
 #
 #     if not ads_work.data:
 #         print("Aucune donnée ne satisfait les critères de nettoyage.")
 #         return ads_work, df_speed_params
 #
-#     print(f"{len(removed_ads)} datas de {cfg.data_duration}min retirées au total")
-#     ads_work.data = ads_work.data[cfg.first:cfg.last]
+#     print(f"{len(removed_ads)} datas de {cfg.preprocessing.data_duration}min retirées au total")
+#     ads_work.data = ads_work.data[cfg.preprocessing.first:cfg.preprocessing.last]
 #
 #     # création des spectrodata si la config le demande
 #     sds_work = build_spectro_dataset(ads_work, cfg) if cfg.spectral else None
@@ -1293,18 +1293,18 @@ def run_osekit_pipeline(
         cfg,
         ads_work,
         noisy_intervals,
-        cfg.min_populated_ratio,
+        cfg.filtering.min_populated_ratio,
     )
 
     if not ads_work.data:
         print("Aucune donnée ne satisfait les critères de nettoyage.")
         return ads_work, df_speed_params
 
-    print(f"{len(removed_ads)} datas de {cfg.data_duration}min retirées au total")
-    ads_work.data = ads_work.data[cfg.first:cfg.last]
+    print(f"{len(removed_ads)} datas de {cfg.preprocessing.data_duration}min retirées au total")
+    ads_work.data = ads_work.data[cfg.preprocessing.first:cfg.preprocessing.last]
 
     # création et plot des spectrodata si la config le demande
-    sds_work = build_spectro_dataset(ads_work, cfg) if cfg.spectral else None
+    sds_work = build_spectro_dataset(ads_work, cfg) if cfg.pipeline.run_spectral else None
     plot_spectro(sds=sds_work, cfg=cfg)
 
     # export des audios ssi la config le demande
@@ -1317,9 +1317,9 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     Execute le workflow d'analyse des spectres de puissance avec PyPAM
     """
     # Paramètres d'analyse
-    assert cfg.audio_export and cfg.psd_pypam, "audio and psd_pypam must be True to run correctly"
+    assert cfg.pipeline.audio_export and cfg.pipeline.psd_pypam, "audio and psd_pypam must be True to run correctly"
 
-    binsize = cfg.data_duration.total_seconds()
+    binsize = cfg.preprocessing.data_duration.total_seconds()
     # Dossier input
     audio_folder = get_output_folder_name(cfg, 'audio')
     output_folder = get_output_folder_name(cfg, "psd_pypam")
@@ -1333,11 +1333,11 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
         name="PORPOISE",
         model="SN 348",
         serial_number=4,
-        sensitivity=cfg.sensitivity_db,   # en dB re 1 V/µPa
-        preamp_gain=cfg.preamp_gain,
-        Vpp=cfg.adc_voltage*2,              # tension crête-à-crête de référence de l'ADC
+        sensitivity=cfg.calibration.sensitivity_db,   # en dB re 1 V/µPa
+        preamp_gain=cfg.calibration.preamp_gain,
+        Vpp=cfg.calibration.adc_voltage*2,              # tension crête-à-crête de référence de l'ADC
         string_format="%Y_%m_%d_%H_%M_%S_%f%z",
-        calibration_file=cfg.calibration_file,
+        calibration_file=cfg.calibration.calibration_file,
     )
 
     # Initialiser l'analyse du dossier
@@ -1347,28 +1347,28 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
         extension=".wav",
         include_dirs=False,
         binsize=binsize,
-        bin_overlap=cfg.bin_overlap,
+        bin_overlap=cfg.pypam.bin_overlap,
         nfft=cfg.nfft,
-        fft_overlap=cfg.overlap,
+        fft_overlap=cfg.spectral.overlap,
         timezone="UTC",
         channel=0,
-        dc_subtract=cfg.dc_subtract,
+        dc_subtract=cfg.pypam.dc_subtract,
     )
 
     # Calculer les bandes hybrid millidecade
     psd_hmb = asa.hybrid_millidecade_bands(
         db=True,
         method="density",
-        band=cfg.bandwidth if cfg.bandwidth is not None else [1,cfg.output_fs/2],
+        band=cfg.pypam.bandwidth if cfg.pypam.bandwidth is not None else [1,cfg.output_fs/2],
     )
-    if cfg.calibration_file is not None:
+    if cfg.calibration.calibration_file is not None:
         psd_hmb = apply_frequency_calibration(
             psd=psd_hmb,
             data_vars=('millidecade_bands','percentiles'),
             hydrophone=hydrophone,
-            max_frequency=cfg.freq_calibration_max_hz,
+            max_frequency=cfg.calibration.freq_calibration_max_hz,
         )
-        print(f"Calibration fréquentielle appliquée jusqu'a {cfg.freq_calibration_max_hz} Hz.")
+        print(f"Calibration fréquentielle appliquée jusqu'a {cfg.calibration.freq_calibration_max_hz} Hz.")
     else:
         print("Calibration fréquentielle non appliquée (pas de fichier de calibration).")
 
@@ -1379,7 +1379,7 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     )
 
     # Sauvegarde et plot de la médiane
-    psd_hmb.to_netcdf(output_folder / f"PSD_hmd_{cfg.nfft}nfft_{cfg.overlap}overlap.nc")
+    psd_hmb.to_netcdf(output_folder / f"PSD_hmd_{cfg.nfft}nfft_{cfg.spectral.overlap}overlap.nc")
 
 def run_tag(cfg: WorkflowConfig,
             folder_name: str = None,
@@ -1391,7 +1391,7 @@ def run_tag(cfg: WorkflowConfig,
     output_folder = None
     if folder_name is not None:
         output_folder = get_output_folder_name(cfg, kind=folder_name)
-    return cfg.phase_tag, cfg.speed_tag, cfg.navstate_tag, output_folder
+    return cfg.preprocessing.phase_tag, cfg.filtering.speed_tag, cfg.filtering.navstate_tag, output_folder
 
 # %%
 ######################## CHEMINS D'ACCES DE LA CAMPAGNE ########################
@@ -1539,7 +1539,7 @@ if __name__ == "__main__":
                 ads_preprocessed_,
                 nav_epi,
             )
-            if run_cfg.psd_pypam:
+            if run_cfg.pipeline.psd_pypam:
                 run_pypam_psd_analysis(run_cfg)
 
 

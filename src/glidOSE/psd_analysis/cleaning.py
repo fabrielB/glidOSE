@@ -77,15 +77,15 @@ def clean_dataset(
         Si speed_criteria est précisé dans la config tous les audiodatas qui ne respectent pas les
     criètres de vitesse requis sont considérés comme bruyants.
     """
-    criteria = cfg.active_criteria
+    criteria = cfg.filtering.active_criteria
     speed_params = np.full((len(ads.data), 5), np.nan)
     if not noisy_intervals.empty or criteria:
         for i, ad in enumerate(ads.data):
             if not noisy_intervals.empty:
                 delete_noise(noisy_intervals, ad)
-            if (criteria and cfg.granularity == "audiodata"
+            if (criteria and cfg.filtering.granularity == "audiodata"
                     and ad.populated_ratio > min_populated_ratio):
-                stw, pitch, vz, ballast, n = compute_speed_params(cfg.nav, ad.begin, ad.end)
+                stw, pitch, vz, ballast, n = compute_speed_params(cfg.filtering.nav, ad.begin, ad.end)
                 speed_params[i] = stw, pitch, vz, ballast, n
                 values = dict(stw=stw, pitch=pitch, vz=vz, ballast=ballast)
                 if not all(within(values[k], lo, hi) for k, (lo, hi) in criteria.items()):

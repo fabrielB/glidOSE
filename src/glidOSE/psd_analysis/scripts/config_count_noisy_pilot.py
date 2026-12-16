@@ -64,8 +64,8 @@ if __name__ == "__main__":
         granularity="audiodata",
         resample_fs=fs_rspl,
     )
-    noise_history = load_noise_history(cfg.noise_history_csv,cfg.begin,cfg.end)
-    noise_count_df = count_noise_state(cfg.nav,noise_history, depth_min=depth_min, depth_max=depth_max)
+    noise_history = load_noise_history(cfg.filtering.noise_history_csv,cfg.preprocessing.begin,cfg.preprocessing.end)
+    noise_count_df = count_noise_state(cfg.filtering.nav,noise_history, depth_min=depth_min, depth_max=depth_max)
 
     noise_count_df_selection = noise_count_df[
         noise_count_df["NavState"].isin(["Going up", "Going down"])

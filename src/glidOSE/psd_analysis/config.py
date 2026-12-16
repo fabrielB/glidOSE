@@ -121,7 +121,7 @@ class PipelineData:
     psd_pypam: bool = False
 
     @property
-    def spectral(self) -> bool:
+    def run_spectral(self) -> bool:
         """Whether at least one spectral-analysis product is requested."""
         return self.welch or self.spectrogram or self.spectrum or self.plot_spectrogram
 
@@ -621,7 +621,7 @@ class WorkflowConfig:
     def nfft(self) -> int:
         """Fast FFT length for the configured analysis-window duration."""
         return next_fast_len(
-            round(self.osekit.win_duration_s * self.output_fs),
+            round(self.spectral.win_duration_s * self.output_fs),
             real=True,
         )
 

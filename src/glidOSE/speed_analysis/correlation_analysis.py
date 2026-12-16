@@ -55,7 +55,7 @@ def load_psd(cfg: WorkflowConfig) -> xr.Dataset:
     """Renvoie la PSD (dB re 1 µPa²/Hz) de la config, avec les dimensions TIME_DIM et FREQ_DIM
     de correlation_tools.py (par défaut "time" et "frequency").
     """
-    nc_path = get_output_folder_name(cfg, kind="psd_pypam") / f"PSD_hmd_{cfg.nfft}nfft_{cfg.overlap}overlap.nc"   # chemin du netcdf pour cette config
+    nc_path = get_output_folder_name(cfg, kind="psd_pypam") / f"PSD_hmd_{cfg.nfft}nfft_{cfg.spectral.overlap}overlap.nc"   # chemin du netcdf pour cette config
     audio_path = get_output_folder_name(cfg, kind="audio")
     if not nc_path.exists() and audio_path.exists():
         run_pypam_psd_analysis(cfg)

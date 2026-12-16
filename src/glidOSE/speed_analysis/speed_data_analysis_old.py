@@ -49,7 +49,7 @@ def make_config(bounds: list[float], direction: str, fixed_criteria: str) -> "Wo
 def speed_csv_name(bounds: list[float], direction: str, fixed_criteria: str, year_: str) -> str:
     """Nom du csv des paramètres de vitesse pour une tranche et un sens."""
     cfg = make_config(bounds, direction, fixed_criteria)
-    return f"speed_data_{cfg.speed_tag}_{direction}_{year_}.csv"
+    return f"speed_data_{cfg.filtering.speed_tag}_{direction}_{year_}.csv"
 
 
 def results_csv_name(direction: str, fixed_criteria: str, ranges: list[list[float]], year_: str) -> str:
