@@ -100,30 +100,30 @@ class PipelineData:
     ----------
     audio_export : bool, default=False
       Whether cleaned audio segments are exported as WAV files.
-    welch : bool, default=False
+    run_welch : bool, default=False
       Whether Welch PSD estimates are exported as NPZ files.
-    spectrogram : bool, default=False
+    run_spectrogram : bool, default=False
       Whether spectrograms are exported as PNG files.
-    spectrum : bool, default=False
+    run_spectrum : bool, default=False
       Whether spectrum matrices are exported as NPZ files.
     plot_spectrogram : bool, default=False
       Whether selected spectrograms are displayed.
-    psd_pypam : bool, default=False
+    run_psd_pypam : bool, default=False
       Whether PyPAM hybrid millidecade PSD analysis is performed.
       Requires audio_export=True.
     """
 
     audio_export: bool = False
-    welch: bool = False
-    spectrogram: bool = False
-    spectrum: bool = False
+    run_welch: bool = False
+    run_spectrogram: bool = False
+    run_spectrum: bool = False
     plot_spectrogram: bool = False
-    psd_pypam: bool = False
+    run_psd_pypam: bool = False
 
     @property
     def run_spectral(self) -> bool:
         """Whether at least one spectral-analysis product is requested."""
-        return self.welch or self.spectrogram or self.spectrum or self.plot_spectrogram
+        return self.run_welch or self.run_spectrogram or self.run_spectrum or self.plot_spectrogram
 
 
 @dataclass
@@ -581,9 +581,9 @@ class WorkflowConfig:
             )
 
         # PyPAM reads the WAV files exported by the audio-processing pipeline.
-        if self.pipeline.psd_pypam and not self.pipeline.audio_export:
+        if self.pipeline.run_psd_pypam and not self.pipeline.audio_export:
             raise ValueError(
-                "'pipeline.psd_pypam=True' requires 'pipeline.audio_export=True' "
+                "'pipeline.run_psd_pypam=True' requires 'pipeline.audio_export=True' "
                 "because PyPAM reads the exported WAV files."
             )
 

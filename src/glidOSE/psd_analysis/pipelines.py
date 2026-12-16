@@ -327,7 +327,7 @@ def export_outputs(
     if sds is None:
         return
 
-    if cfg.pipeline.spectrum and cfg.pipeline.spectrogram:
+    if cfg.pipeline.run_spectrum and cfg.pipeline.run_spectrogram:
         print(f"{len(ads.data)} data exported on disc")
         spectrogram_folder = get_output_folder_name(cfg, "spectrogram")
         spectrum_folder = get_output_folder_name(cfg, "spectrum")
@@ -336,16 +336,16 @@ def export_outputs(
             spectrum_folder=spectrum_folder,
             spectrogram_folder=spectrogram_folder,
         )
-    elif cfg.pipeline.spectrogram:
+    elif cfg.pipeline.run_spectrogram:
         print(f"{len(ads.data)} data exported on disc")
         spectrogram_folder = get_output_folder_name(cfg, "spectrogram")
         sds.save_spectrogram(folder=spectrogram_folder)
-    elif cfg.pipeline.spectrum:
+    elif cfg.pipeline.run_spectrum:
         print(f"{len(ads.data)} data exported on disc")
         spectrum_folder = get_output_folder_name(cfg, "spectrum")
         sds.write(folder=spectrum_folder)
 
-    if cfg.pipeline.welch:
+    if cfg.pipeline.run_welch:
         print(f"{len(ads.data)} data exported on disc")
         welch_folder = get_output_folder_name(cfg, "welch")
         sds.write_welch(folder=welch_folder)
@@ -568,7 +568,7 @@ def run_pypam_psd_analysis(cfg: WorkflowConfig)-> None:
     Raises
     ------
     AssertionError
-        If "cfg.pipeline.audio_export" or "cfg.pipeline.psd_pypam" is False.
+        If "cfg.pipeline.audio_export" or "cfg.pipeline.run_psd_pypam" is False.
     FileNotFoundError
         If the audio folder ("get_output_folder_name(cfg, "audio")") does not
         exist: run the OSEkit pipeline with "audio_export=True" first.

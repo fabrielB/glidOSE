@@ -49,10 +49,10 @@ common_test = dict(
     resample_fs=fs_rspl,
     win_duration_s=window_duration,
     overlap=ovlp,
-    welch=welch_bool,
-    spectrogram=spectro_bool,
-    spectrum=spectrum_bool,
-    psd_pypam=psd_pypam_bool,
+    run_welch=welch_bool,
+    run_spectrogram=spectro_bool,
+    run_spectrum=spectrum_bool,
+    run_psd_pypam=psd_pypam_bool,
     audio_export=audio_export_bool,
     # --- Exclusion du bruit
     nav_csv=info_cpg["mission_dir"] / info_cpg["nav_path"],
@@ -82,6 +82,6 @@ if __name__ == "__main__":
     # print(f"Selection des audio avec un pitch dans {cfg_test.speed_criteria['pitch']} deg.")
     # ads_work, df_speed_params = gnw.run_osekit_noise_removal(cfg_test, ads_preprocessed_, nav_epi)
 
-    if cfg_test.psd_pypam:
+    if cfg_test.run_psd_pypam:
         # print(f"Lancement de l'analyse PyPAM sur {len(ads_work.data)} audios.")
         gnw.run_pypam_psd_analysis(cfg_test)
