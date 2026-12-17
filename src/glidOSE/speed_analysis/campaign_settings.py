@@ -11,8 +11,8 @@ from glidOSE.psd_analysis.campaign import read_campaign_info
 from speed_data_tools import AnalysisSettings
 
 YEAR = "2026"
-PROJECT_DIR = Path(r"/")  # todo rendre ce path absolu
-CFG_OUT_DIR = PROJECT_DIR / "audio"
+PROJECT_DIR = Path(r"C:\Users\bremonga\PycharmProjects\glidOSE")
+CFG_OUT_DIR = PROJECT_DIR / "exports"
 CSV_PATH = CFG_OUT_DIR / "info_campaigns.csv"
 DEPTH_LIM = 100.0
 
@@ -40,7 +40,7 @@ def make_settings(
         # --- Entrées / sorties ---
         audio_dir=info_cpg["mission_dir"] / info_cpg["audio_path"],
         output_dir=CFG_OUT_DIR,
-        calibration_file=PROJECT_DIR / "audio" / "GTI_M36_V0.csv",
+        calibration_file=PROJECT_DIR / "exports" / "GTI_M36_V0.csv",
         # --- Infos campagne ---
         begin=info_cpg["begin_cpg"],
         end=info_cpg["end_cpg"],
