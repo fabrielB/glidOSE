@@ -93,6 +93,11 @@ Audio preprocessing and navigation episode computation are cached independently.
 * excludes pilot-noise intervals when configured;
 * applies optional glider speed criteria selection (stw, vz, pitch, ballast);
 * exports cleaned audio or OSEkit spectral products when asked in config settings.
+
+#### Metadata and osekit cache
+as for the audio preprocessing cache there is a json metadata file for each audiodataset export on disc (the json file contains its parent preprocessing metadata file). 
+Information such as selection parameters and the amount of audio data after selection
+_**todo: solve parent folder name issue in metadata.json of the exported audiodataset**_
 #### count pilot noises 
 ### Pypam psd analysis pipline 
  creates hybrid-millidecade PSDs from exported WAV files.
