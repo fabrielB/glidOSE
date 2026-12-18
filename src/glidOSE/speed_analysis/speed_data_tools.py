@@ -106,7 +106,7 @@ def range_label(bounds: list[float]) -> str:
     return f"{bounds[0]:g}-{bounds[1]:g}"
 
 
-def make_config(settings: AnalysisSettings, bounds: list[float], direction: str, audio_export: bool = False) -> WorkflowConfig:
+def make_config(settings: AnalysisSettings, bounds: tuple[float,float], direction: str, audio_export: bool = False) -> WorkflowConfig:
     """Config du workflow pour une tranche du critère fixe et un sens (clé de settings.directions)."""
     return WorkflowConfig(
         **settings.common_config,

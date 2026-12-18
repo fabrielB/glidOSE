@@ -21,7 +21,7 @@ import xarray as xr
 from scipy import stats
 
 from glidOSE.psd_analysis.config import WorkflowConfig
-from speed_data_tools import (
+from glidOSE.speed_analysis.speed_data_tools import (
     ALL_CRITERIAS,
     COLORS,
     UNITS,
@@ -102,7 +102,7 @@ def band_levels(psd_data: xr.Dataset, bands: list[Band]) -> pd.DataFrame:
 def build_correlation_tables(
         settings: AnalysisSettings,
         bands: list[Band],
-        load_psd: Callable[[WorkflowConfig], xr.DataArray],
+        load_psd: Callable[[WorkflowConfig], xr.DataSet],
         directions: list[str] | None = None,
 ) -> None:
     """Writes one csv file for each frequency band: speed_criteria + noise level for each audiodata.
